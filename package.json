@@ -1,0 +1,20 @@
+{
+  "name": "provas-gpu-viewer",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun run index.ts --open",
+    "serve": "bun run index.ts",
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  }
+}
