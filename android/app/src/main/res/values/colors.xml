@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0C0F14</color>
+    <color name="bg_elev">#131821</color>
+    <color name="bg_panel">#171D28</color>
+    <color name="border">#252E3F</color>
+    <color name="text">#E7ECF5</color>
+    <color name="muted">#8B98AE</color>
+    <color name="accent">#38BDF8</color>
+    <color name="purple">#A78BFA</color>
+    <color name="green">#34D399</color>
+</resources>

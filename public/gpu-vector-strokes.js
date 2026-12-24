@@ -56,7 +56,8 @@ void main() {
   float t = (denom > 1e-6) ? clamp(dot(pa, ba) / denom, 0.0, 1.0) : 0.0;
   float r = mix(vP0.z, vP1.z, t);
   float dist = length(pa - ba * t) - r;
-  float cov = 1.0 - smoothstep(-uAaWorld, uAaWorld, dist);
+  float aa = max(fwidth(dist), max(0.0001, uAaWorld * 0.5));
+  float cov = dist <= 0.0 ? 1.0 : (1.0 - smoothstep(0.0, aa, dist));
   if (cov <= 0.002) discard;
   outColor = vec4(uColor, cov * uAlpha);
 }`;
@@ -90,7 +91,7 @@ void main() {
 }`;
 
 export function hexToRgbNorm(hex) {
-  const clean = (hex || "#ef4444").replace("#", "");
+  const clean = (hex || "#000000").replace("#", "");
   const full = clean.length === 3
     ? clean.split("").map((c) => c + c).join("")
     : clean.padEnd(6, "0");
@@ -125,10 +126,12 @@ export function relaxStrokePoints(points, passes = 2, strength = 0.42) {
       const avgX = (prev.x + after.x) * 0.5;
       const avgY = (prev.y + after.y) * 0.5;
       const avgP = ((prev.p ?? 0.6) + (after.p ?? 0.6)) * 0.5;
+      const avgT = ((prev.t ?? 0) + (after.t ?? 0)) * 0.5;
       next[i] = {
         x: self.x + (avgX - self.x) * strength,
         y: self.y + (avgY - self.y) * strength,
         p: (self.p ?? 0.6) + (avgP - (self.p ?? 0.6)) * strength,
+        t: (self.t ?? 0) + (avgT - (self.t ?? 0)) * strength,
       };
     }
     cur = next;
@@ -189,17 +192,33 @@ export function simplifyStrokePoints(points, epsilon) {
  * using a variation-diminishing C1 Quadratic Midpoint B-Spline (zero overshoot/wobble).
  * Returns Float32Array of [x0, y0, r0, x1, y1, r1, ...].
  */
-export function buildStrokeSegments(stroke) {
-  const rawPts = stroke.points;
+export function buildStrokeSegments(stroke, predictedPoints = null) {
+  const basePts = stroke.points;
+  const rawPts =
+    predictedPoints && predictedPoints.length > 0 && basePts.length > 0
+      ? basePts.concat(predictedPoints)
+      : basePts;
   const n = rawPts.length;
   if (n === 0) return new Float32Array(0);
 
-  const baseR = Math.max(0.35, stroke.width * 0.5);
+  const baseR = Math.max(0.3, stroke.width * 0.5);
   const isHighlighter = stroke.tool === "highlighter";
+  const hasPressure = Boolean(stroke.hasPressure);
+  const penStyle = stroke.penStyle || (hasPressure ? "fountain" : "ballpoint");
   const radiusFor = (p) => {
-    if (isHighlighter) return baseR;
-    const pressure = p.p !== undefined ? p.p : 0.65;
-    return baseR * (0.76 + pressure * 0.32);
+    if (isHighlighter) {
+      const tiltMag = Math.max(0, Math.min(90, p.t ?? 0));
+      return baseR * (1 + (tiltMag / 90) * 0.35);
+    }
+    const pressure = Math.max(0.02, Math.min(1.0, p.p !== undefined ? p.p : 0.65));
+    if (hasPressure && penStyle === "fountain") {
+      // Expressive fountain-pen curve with solid floor so light strokes stay 100% opaque
+      return baseR * (0.55 + Math.pow(pressure, 0.78) * 0.90);
+    }
+    if (penStyle === "ballpoint") {
+      return baseR * (0.68 + pressure * 0.42);
+    }
+    return baseR * (0.78 + pressure * 0.30);
   };
 
   if (n === 1) {
@@ -215,8 +234,8 @@ export function buildStrokeSegments(stroke) {
     ]);
   }
 
-  // Relax slight residual micro-tremor before midpoint quadratic B-spline
-  const pts = n >= 4 ? relaxStrokePoints(rawPts, 1, 0.35) : rawPts;
+  // Use raw, unaltered stroke points (non-destructive render-time tessellation only)
+  const pts = rawPts;
 
   const sampled = [];
   const pushPt = (x, y, r) => sampled.push(x, y, r);
@@ -340,6 +359,10 @@ export function loadPersistedStrokes(docKey) {
     if (Array.isArray(parsed)) {
       for (const s of parsed) {
         if (!s || !s.pageNum || !Array.isArray(s.points) || s.points.length === 0) continue;
+        if (s.tool !== "highlighter") {
+          s.opacity = 1.0;
+          if ((s.color || "").toLowerCase() === "#111827") s.color = "#000000";
+        }
         s.rgb = hexToRgbNorm(s.color);
         s.bounds = computeStrokeBounds(s);
         if (!map.has(s.pageNum)) map.set(s.pageNum, []);
@@ -364,12 +387,18 @@ export function savePersistedStrokes(docKey, strokesByPage) {
           tool: s.tool,
           color: s.color,
           width: s.width,
-          opacity: s.opacity,
-          points: s.points.map((p) => ({
-            x: Math.round(p.x * 100) / 100,
-            y: Math.round(p.y * 100) / 100,
-            p: Math.round((p.p ?? 0.6) * 100) / 100,
-          })),
+          opacity: s.tool === "highlighter" ? (s.opacity ?? 0.44) : 1.0,
+          penStyle: s.penStyle,
+          hasPressure: s.hasPressure || undefined,
+          points: s.points.map((p) => {
+            const pt = {
+              x: Math.round(p.x * 100) / 100,
+              y: Math.round(p.y * 100) / 100,
+              p: Math.round((p.p ?? 0.6) * 1000) / 1000,
+            };
+            if (p.t) pt.t = Math.round(p.t);
+            return pt;
+          }),
         });
       }
     }

@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Provas TI — Visualizador WebGL2 Acelerado por GPU</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -18,12 +18,15 @@
             <p id="catalog-stats" class="muted">Carregando acervo...</p>
           </div>
         </div>
-        <label class="btn-icon" title="Abrir PDF local do computador">
-          <input id="local-file-input" type="file" accept="application/pdf" hidden />
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </label>
+        <div class="sidebar-header-actions">
+          <label class="btn-icon" title="Abrir PDF local do computador">
+            <input id="local-file-input" type="file" accept="application/pdf" hidden />
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </label>
+          <button id="btn-close-sidebar" class="btn-icon sidebar-close-btn" title="Fechar acervo" aria-label="Fechar acervo">&#10005;</button>
+        </div>
       </div>
 
       <div class="sidebar-filters">
@@ -44,12 +47,13 @@
 
       <div id="catalog-list" class="catalog-list"></div>
     </aside>
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
 
     <!-- Main Workspace -->
     <main class="workspace">
       <!-- Top Toolbar -->
       <header class="toolbar">
-        <div class="toolbar-group">
+        <div class="toolbar-group toolbar-primary">
           <button id="btn-toggle-sidebar" class="btn-tool" title="Mostrar/Ocultar Acervo (B)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
@@ -62,9 +66,13 @@
           <button id="btn-open-gabarito" class="btn-accent hidden" title="Abrir gabarito correspondente lado a lado">
             Gabarito ao Lado
           </button>
+          <button id="btn-open-study" class="btn-study hidden" title="Abrir material de estudo desta prova">
+            Material de Estudo
+          </button>
         </div>
 
-        <div class="toolbar-group">
+        <div class="toolbar-strip">
+          <div class="toolbar-group toolbar-controls">
           <div class="page-nav">
             <button id="btn-prev-page" class="btn-tool" title="Página Anterior">&#8249;</button>
             <input id="input-page" type="number" min="1" value="1" />
@@ -81,12 +89,32 @@
 
           <div class="divider"></div>
 
-          <div class="segmented" title="Ferramenta de interação e desenho vetorial GPU">
-            <button id="btn-tool-select" class="seg-btn active" title="Selecionar Texto (V)">Texto</button>
-            <button id="btn-tool-pan" class="seg-btn" title="Arrastar / Pan (M ou Espaço)">Mover</button>
-            <button id="btn-tool-pen" class="seg-btn" title="Caneta Vetorial GPU (D) • Shift = linha reta">Caneta</button>
-            <button id="btn-tool-highlighter" class="seg-btn" title="Marca-texto Vetorial GPU (A) • Shift = linha reta">Marca</button>
-            <button id="btn-tool-eraser" class="seg-btn" title="Borracha Vetorial (E)">Borracha</button>
+          <div class="segmented tool-segmented" title="Ferramenta de interação e desenho vetorial GPU">
+            <button id="btn-tool-select" class="seg-btn seg-icon active" title="Selecionar Texto (V)" aria-label="Selecionar Texto">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 4h6"/><path d="M9 20h6"/><path d="M12 4v16"/>
+              </svg>
+            </button>
+            <button id="btn-tool-pan" class="seg-btn seg-icon" title="Arrastar / Mover (M ou Espaço)" aria-label="Mover">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2v20"/><path d="M2 12h20"/><path d="m9 5 3-3 3 3"/><path d="m9 19 3 3 3-3"/><path d="m5 9-3 3 3 3"/><path d="m19 9 3 3-3 3"/>
+              </svg>
+            </button>
+            <button id="btn-tool-pen" class="seg-btn seg-icon" title="Caneta Vetorial GPU (D) • Shift = linha reta" aria-label="Caneta">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+              </svg>
+            </button>
+            <button id="btn-tool-highlighter" class="seg-btn seg-icon" title="Marca-texto Vetorial GPU (A) • Shift = linha reta" aria-label="Marca-texto">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>
+              </svg>
+            </button>
+            <button id="btn-tool-eraser" class="seg-btn seg-icon" title="Borracha Vetorial (E)" aria-label="Borracha">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>
+              </svg>
+            </button>
           </div>
 
           <div class="segmented" title="Modo de visualização GPU">
@@ -95,7 +123,7 @@
           </div>
         </div>
 
-        <div class="toolbar-group">
+        <div class="toolbar-group toolbar-actions">
           <select id="select-shader" class="select-shader" title="Filtro de Shader em tempo real na GPU">
             <option value="0">GPU: Original</option>
             <option value="1">GPU: Noturno</option>
@@ -121,39 +149,26 @@
             <span>Dividir</span>
           </button>
 
-          <button id="btn-hud-toggle" class="btn-tool active" title="Telemetria WebGL2">HUD</button>
+          <button id="btn-hud-toggle" class="btn-tool" title="Telemetria WebGL2">HUD</button>
         </div>
-      </header>
+        </div>
 
-      <!-- Floating Vector Drawing Palette -->
-      <div id="draw-dock" class="draw-dock hidden">
-        <div class="swatch-group" id="draw-swatches">
-          <button class="swatch" data-color="#ef4444" style="--sw:#ef4444" title="Vermelho"></button>
-          <button class="swatch" data-color="#38bdf8" style="--sw:#38bdf8" title="Azul"></button>
-          <button class="swatch" data-color="#22c55e" style="--sw:#22c55e" title="Verde"></button>
-          <button class="swatch" data-color="#fde047" style="--sw:#fde047" title="Amarelo"></button>
-          <button class="swatch" data-color="#a855f7" style="--sw:#a855f7" title="Roxo"></button>
-          <button class="swatch" data-color="#111827" style="--sw:#111827" title="Preto"></button>
-          <button class="swatch" data-color="#f8fafc" style="--sw:#f8fafc" title="Branco"></button>
-          <input id="input-draw-color" class="color-custom" type="color" value="#ef4444" title="Cor personalizada" />
-        </div>
-        <div class="divider"></div>
-        <label class="draw-width-wrap" title="Espessura do traço vetorial">
-          <span>Traço</span>
-          <input id="input-draw-width" type="range" min="1" max="32" step="0.5" value="2.4" />
-          <span id="label-draw-width" class="mono">2.4</span>
-        </label>
-        <label class="draw-width-wrap" title="Estabilizador StreamLine (remove tremor do mouse/caneta)">
-          <span>Suavizar</span>
-          <input id="input-draw-stab" type="range" min="0" max="1" step="0.05" value="0.65" />
-          <span id="label-draw-stab" class="mono">65%</span>
-        </label>
-        <div class="divider"></div>
-        <button id="btn-draw-undo" class="btn-tool" title="Desfazer (Ctrl+Z)" disabled>&#8630;</button>
-        <button id="btn-draw-redo" class="btn-tool" title="Refazer (Ctrl+Y)" disabled>&#8631;</button>
-        <button id="btn-draw-clear" class="btn-tool" title="Limpar traços da página atual">Limpar Pág</button>
-        <span class="draw-hint muted">Shift: reta</span>
-      </div>
+        <button id="btn-toggle-options" class="btn-tool btn-options-toggle" title="Mostrar/Ocultar Opções" aria-expanded="false" aria-label="Opções">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 6h16M7 12h10M10 18h4"/>
+          </svg>
+          <span>Opções</span>
+        </button>
+
+        <button id="btn-fullscreen" class="btn-tool btn-fullscreen" title="Tela Cheia (F)" aria-label="Tela Cheia">
+          <svg class="icon-fs-enter" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+          <svg class="icon-fs-exit hidden" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>
+          </svg>
+        </button>
+      </header>
 
       <!-- In-document Search Popover -->
       <div id="search-bar" class="search-bar hidden">
@@ -166,6 +181,36 @@
 
       <!-- Dual / Single GPU Viewports -->
       <div id="viewport-grid" class="viewport-grid">
+        <!-- Floating Vertical Vector Drawing Palette -->
+        <div id="draw-dock" class="draw-dock hidden">
+          <div class="swatch-group" id="draw-swatches">
+            <button class="swatch" data-color="#ef4444" style="--sw:#ef4444" title="Vermelho"></button>
+            <button class="swatch" data-color="#38bdf8" style="--sw:#38bdf8" title="Azul"></button>
+            <button class="swatch" data-color="#22c55e" style="--sw:#22c55e" title="Verde"></button>
+            <button class="swatch" data-color="#fde047" style="--sw:#fde047" title="Amarelo"></button>
+            <button class="swatch" data-color="#a855f7" style="--sw:#a855f7" title="Roxo"></button>
+            <button class="swatch" data-color="#000000" style="--sw:#000000" title="Preto"></button>
+            <button class="swatch" data-color="#f8fafc" style="--sw:#f8fafc" title="Branco"></button>
+            <input id="input-draw-color" class="color-custom" type="color" value="#000000" title="Cor personalizada" />
+          </div>
+          <div class="divider"></div>
+          <label class="draw-width-wrap" title="Espessura do traço vetorial">
+            <span>Traço</span>
+            <input id="input-draw-width" type="range" min="1" max="32" step="0.5" value="2.0" />
+            <span id="label-draw-width" class="mono">2.0</span>
+          </label>
+          <div class="divider"></div>
+          <button id="btn-pen-style" class="btn-tool btn-dock-chip active" title="Estilo da caneta: Tinteiro (pressão dinâmica) / Esferográfica (traço uniforme)">Tint.</button>
+          <button id="btn-pen-only" class="btn-tool btn-dock-chip active" title="Rejeição de palma: só a caneta desenha; dedos rolam/dão zoom">Palma</button>
+          <div class="divider"></div>
+          <button id="btn-draw-undo" class="btn-tool" title="Desfazer (Ctrl+Z)" disabled>&#8630;</button>
+          <button id="btn-draw-redo" class="btn-tool" title="Refazer (Ctrl+Y)" disabled>&#8631;</button>
+          <button id="btn-draw-clear" class="btn-tool" title="Limpar traços da página atual" aria-label="Limpar traços da página atual">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>
+            </svg>
+          </button>
+        </div>
         <section id="pane-primary" class="pane active-pane" data-pane="primary">
           <div class="pane-badge" id="badge-primary">Principal</div>
           <div class="viewport-stage" id="stage-primary"></div>
@@ -180,10 +225,30 @@
           <div class="viewport-stage" id="stage-secondary"></div>
           <div class="loading-bar hidden" id="loading-secondary"><div class="loading-fill"></div></div>
         </section>
+
+        <aside id="study-panel" class="study-panel hidden" aria-label="Material de Estudo">
+          <div class="study-header">
+            <div class="study-header-info">
+              <span class="study-badge">Guia</span>
+              <span id="study-title" class="doc-title">Material de Estudo</span>
+              <span id="study-progress-label" class="study-progress-label">0/0</span>
+            </div>
+            <div class="study-header-actions">
+              <button id="btn-study-copy" class="btn-tool" title="Copiar Markdown do guia">Copiar</button>
+              <button id="btn-study-expand" class="btn-tool" title="Expandir/Reduzir painel de estudo">Expandir</button>
+              <button id="btn-study-close" class="btn-tool" title="Fechar material de estudo (Esc)">&#10005;</button>
+            </div>
+          </div>
+          <div class="study-progress-track">
+            <div id="study-progress-fill" class="study-progress-fill"></div>
+          </div>
+          <nav id="study-toc" class="study-toc"></nav>
+          <div id="study-content" class="study-content"></div>
+        </aside>
       </div>
 
       <!-- GPU Telemetry HUD -->
-      <div id="gpu-hud" class="gpu-hud">
+      <div id="gpu-hud" class="gpu-hud hidden">
         <div class="hud-row">
           <span class="hud-dot"></span>
           <strong id="hud-fps">0 FPS</strong>
@@ -196,6 +261,14 @@
         <div id="hud-gpu-name" class="hud-gpu">WebGL2</div>
       </div>
 
+      <!-- Floating Exit Fullscreen Button (for fallback fullscreen mode) -->
+      <button id="btn-exit-fullscreen" class="btn-exit-fullscreen hidden" title="Sair da Tela Cheia">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>
+        </svg>
+        <span>Sair</span>
+      </button>
+
       <!-- Drop Overlay -->
       <div id="drop-overlay" class="drop-overlay hidden">
         <div class="drop-box">Solte o PDF aqui para renderizar na GPU</div>
@@ -203,6 +276,6 @@
     </main>
   </div>
 
-  <script type="module" src="/app.js?v=11"></script>
+  <script type="module" src="/app.js?v=34"></script>
 </body>
 </html>

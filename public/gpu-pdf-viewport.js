@@ -6,18 +6,44 @@ import {
   COMPOSITE_FS,
   hexToRgbNorm,
   buildStrokeSegments,
-  relaxStrokePoints,
-  simplifyStrokePoints,
   computeStrokeBounds,
   hitTestStroke,
   loadPersistedStrokes,
   savePersistedStrokes,
-} from "/gpu-vector-strokes.js?v=11";
+} from "/gpu-vector-strokes.js?v=16";
+
+const PEN_PREFS_KEY = "provas-gpu-pen-prefs-v1";
+const PALM_GRACE_MS = 650;
+
+function loadPenPrefs() {
+  try {
+    const raw = localStorage.getItem(PEN_PREFS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      if (typeof parsed.penColor === "string" && parsed.penColor.toLowerCase() === "#111827") {
+        parsed.penColor = "#000000";
+      }
+      return parsed;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
+
+function savePenPrefs(prefs) {
+  try {
+    localStorage.setItem(PEN_PREFS_KEY, JSON.stringify(prefs));
+  } catch {}
+}
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/build/pdf.worker.min.mjs";
 
 const PAGE_GAP = 28;
 const GRID_GAP = 24;
+const MIN_ZOOM = 0.65;
+const MAX_ZOOM = 8.0;
 const PREVIEW_SCALE = 0.45;
 const MAX_CONCURRENT_RENDERS = 2;
 const VRAM_BUDGET_BYTES = 280 * 1024 * 1024; // 280 MB per viewport
@@ -231,6 +257,11 @@ export class GpuPdfViewport {
     this.rootEl.appendChild(this.canvas);
     this.rootEl.appendChild(this.scrollHost);
 
+    // Floating stylus hover ring cursor (visible when hovering a pen over the screen)
+    this.penHoverEl = document.createElement("div");
+    this.penHoverEl.className = "pen-hover-cursor hidden";
+    this.rootEl.appendChild(this.penHoverEl);
+
     this._scrollDomain = {
       minX: -300,
       maxX: 300,
@@ -248,13 +279,15 @@ export class GpuPdfViewport {
     this._lastSyncZoom = NaN;
     this._lastSyncMaxY = NaN;
 
+    this._lastTextSyncKey = "";
+    this._renderScanDirty = true;
+
     this.gl = this.canvas.getContext("webgl2", {
       alpha: true,
-      antialias: true,
+      antialias: false,
       depth: false,
       stencil: false,
       powerPreference: "high-performance",
-      desynchronized: true,
     });
 
     if (!this.gl) {
@@ -284,15 +317,23 @@ export class GpuPdfViewport {
     this.sharpen = 0.25;
     this.interactionTool = "select"; // "select" | "pan" | "pen" | "highlighter" | "eraser"
 
-    // Vector drawing state (per-tool defaults)
-    this.penColor = "#ef4444";
-    this.penWidth = 2.4;
-    this.highlighterColor = "#fde047";
-    this.highlighterWidth = 14.0;
-    this.drawStabilizer = 0.65; // 0..1 StreamLine stabilization
-    this.eraserRadius = 11.0;
+    // Vector drawing state (per-tool defaults, restored from localStorage)
+    const prefs = loadPenPrefs();
+    this.penColor = typeof prefs.penColor === "string" ? prefs.penColor : "#000000";
+    this.penWidth = typeof prefs.penWidth === "number" ? prefs.penWidth : 2.0;
+    this.highlighterColor = typeof prefs.highlighterColor === "string" ? prefs.highlighterColor : "#fde047";
+    this.highlighterWidth = typeof prefs.highlighterWidth === "number" ? prefs.highlighterWidth : 14.0;
+    this.penStyle = prefs.penStyle === "ballpoint" ? "ballpoint" : "fountain";
+    this.penOnlyMode = prefs.penOnlyMode !== undefined ? Boolean(prefs.penOnlyMode) : true;
+    this.eraserRadius = 12.0;
     this.activeStroke = null;
     this.activePointerId = null;
+    this._activePointerType = null;
+    this._lastPenTime = 0;
+    this._stylusDetected = false;
+    this._tempEraser = false;
+    this._predictedPoints = [];
+    this._touchScrollState = null;
     this.isErasing = false;
     this._erasedBatch = [];
     this._lastDrawSample = null;
@@ -311,6 +352,8 @@ export class GpuPdfViewport {
     this.dragLastX = 0;
     this.dragLastY = 0;
     this.dragDownPage = 0;
+    this._pinchState = null;
+    this._streamMaxW = 0;
 
     // Search highlights: Map<pageNum, Array<{x,y,w,h,active}>> in 1x world page-local coords
     this.searchHighlights = new Map();
@@ -595,9 +638,12 @@ export class GpuPdfViewport {
 
   _computeLayout() {
     if (this.pages.length === 0) return;
+    this._lastTextSyncKey = "";
+    this._renderScanDirty = true;
 
     if (this.layoutMode === "grid") {
-      const cols = Math.max(2, Math.min(7, Math.ceil(Math.sqrt(this.pages.length))));
+      const maxCols = this.vpW < 640 ? 3 : this.vpW < 1024 ? 4 : 7;
+      const cols = Math.max(2, Math.min(maxCols, Math.ceil(Math.sqrt(this.pages.length))));
       let colW = 0;
       for (const p of this.pages) colW = Math.max(colW, p.w);
 
@@ -637,6 +683,7 @@ export class GpuPdfViewport {
         curY += p.h + PAGE_GAP;
         maxW = Math.max(maxW, p.w);
       }
+      this._streamMaxW = maxW;
       this.worldBounds = {
         minX: -maxW / 2 - PAGE_GAP,
         maxX: maxW / 2 + PAGE_GAP,
@@ -658,7 +705,8 @@ export class GpuPdfViewport {
     if (mode === "grid") {
       this.textOverlay.style.display = "none";
       const totalW = this.worldBounds.maxX - this.worldBounds.minX;
-      const fitZ = Math.max(0.08, Math.min(0.55, (this.vpW - 48) / Math.max(totalW, 1)));
+      const gridPad = this.vpW < 640 ? 24 : this.vpW < 1024 ? 36 : 48;
+      const fitZ = Math.max(0.08, Math.min(0.55, (this.vpW - gridPad) / Math.max(totalW, 1)));
       this.zoom = fitZ;
       this.targetZoom = null;
       const p = this.pages[focusPage - 1];
@@ -697,27 +745,48 @@ export class GpuPdfViewport {
     );
   }
 
+  _saveDrawPrefs() {
+    savePenPrefs({
+      penColor: this.penColor,
+      penWidth: this.penWidth,
+      highlighterColor: this.highlighterColor,
+      highlighterWidth: this.highlighterWidth,
+      penStyle: this.penStyle,
+      penOnlyMode: this.penOnlyMode,
+    });
+  }
+
   setDrawColor(hex) {
     if (this.interactionTool === "highlighter") {
       this.highlighterColor = hex;
     } else {
       this.penColor = hex;
     }
+    this._saveDrawPrefs();
     this._emitState({});
   }
 
   setDrawWidth(width) {
-    const val = Math.max(0.8, Math.min(48, Number(width) || 2.4));
+    const val = Math.max(0.8, Math.min(48, Number(width) || 2.0));
     if (this.interactionTool === "highlighter") {
       this.highlighterWidth = val;
     } else {
       this.penWidth = val;
     }
+    this._saveDrawPrefs();
     this._emitState({});
   }
 
-  setDrawStabilizer(value) {
-    this.drawStabilizer = Math.max(0, Math.min(1, Number(value) || 0));
+  setPenStyle(style) {
+    this.penStyle = style === "ballpoint" ? "ballpoint" : "fountain";
+    this._saveDrawPrefs();
+    this._emitState({});
+  }
+
+  setPenOnlyMode(enabled) {
+    this.penOnlyMode = Boolean(enabled);
+    this._saveDrawPrefs();
+    this._updateCursor();
     this._emitState({});
   }
 
@@ -739,12 +808,83 @@ export class GpuPdfViewport {
       penWidth: this.penWidth,
       highlighterColor: this.highlighterColor,
       highlighterWidth: this.highlighterWidth,
-      stabilizer: this.drawStabilizer,
+      penStyle: this.penStyle,
+      penOnlyMode: this.penOnlyMode,
+      stylusDetected: this._stylusDetected,
     };
+  }
+
+  setPenPrefs(prefs, persistLocal = true) {
+    if (!prefs || typeof prefs !== "object") return;
+    if (typeof prefs.penColor === "string") {
+      this.penColor = prefs.penColor.toLowerCase() === "#111827" ? "#000000" : prefs.penColor;
+    }
+    if (typeof prefs.penWidth === "number") this.penWidth = Math.max(0.8, Math.min(48, prefs.penWidth));
+    if (typeof prefs.highlighterColor === "string") this.highlighterColor = prefs.highlighterColor;
+    if (typeof prefs.highlighterWidth === "number") this.highlighterWidth = Math.max(0.8, Math.min(48, prefs.highlighterWidth));
+    if (prefs.penStyle === "ballpoint" || prefs.penStyle === "fountain") this.penStyle = prefs.penStyle;
+    if (typeof prefs.penOnlyMode === "boolean") this.penOnlyMode = prefs.penOnlyMode;
+    if (persistLocal) this._saveDrawPrefs();
+    this._updateCursor();
+    this._emitState({});
+  }
+
+  getStrokesSnapshot() {
+    const flat = [];
+    if (!this.strokesByPage) return flat;
+    for (const list of this.strokesByPage.values()) {
+      for (const s of list) {
+        flat.push({
+          id: s.id,
+          pageNum: s.pageNum,
+          tool: s.tool,
+          color: s.tool !== "highlighter" && (s.color || "").toLowerCase() === "#111827" ? "#000000" : s.color,
+          width: s.width,
+          opacity: s.tool === "highlighter" ? (s.opacity ?? 0.44) : 1.0,
+          penStyle: s.penStyle,
+          hasPressure: s.hasPressure || undefined,
+          points: s.points.map((p) => {
+            const pt = {
+              x: Math.round(p.x * 100) / 100,
+              y: Math.round(p.y * 100) / 100,
+              p: Math.round((p.p ?? 0.6) * 1000) / 1000,
+            };
+            if (p.t) pt.t = Math.round(p.t);
+            return pt;
+          }),
+        });
+      }
+    }
+    return flat;
+  }
+
+  replaceStrokes(strokesArray) {
+    this._disposeStrokeBuffers();
+    const map = new Map();
+    if (Array.isArray(strokesArray)) {
+      for (const raw of strokesArray) {
+        if (!raw || !raw.pageNum || !Array.isArray(raw.points) || raw.points.length === 0) continue;
+        const s = { ...raw };
+        if (s.tool !== "highlighter") {
+          s.opacity = 1.0;
+          if ((s.color || "").toLowerCase() === "#111827") s.color = "#000000";
+        }
+        s.rgb = hexToRgbNorm(s.color);
+        s.bounds = computeStrokeBounds(s);
+        if (!map.has(s.pageNum)) map.set(s.pageNum, []);
+        map.get(s.pageNum).push(s);
+      }
+    }
+    this.strokesByPage = map;
+    savePersistedStrokes(this.docUrl, this.strokesByPage);
+    this._emitState({});
   }
 
   _persistStrokes() {
     savePersistedStrokes(this.docUrl, this.strokesByPage);
+    if (this.callbacks.onStrokesChange) {
+      this.callbacks.onStrokesChange(this.docUrl, this.getStrokesSnapshot());
+    }
     this._emitState({});
   }
 
@@ -827,7 +967,7 @@ export class GpuPdfViewport {
     } else {
       this.rootEl.style.cursor = "default";
     }
-    this.scrollHost.style.touchAction = drawingInStream ? "none" : "auto";
+    this.scrollHost.style.touchAction = drawingInStream ? "none" : "pan-x pan-y";
     const enableText =
       this.layoutMode === "stream" &&
       this.interactionTool === "select" &&
@@ -836,10 +976,16 @@ export class GpuPdfViewport {
     this.textOverlay.style.pointerEvents = enableText ? "auto" : "none";
   }
 
+  getMinZoom() {
+    if (this.layoutMode === "grid") return 0.08;
+    return MIN_ZOOM; // >= 65%
+  }
+
   fitWidth(animate = true) {
     if (this.pages.length === 0) return;
     const p = this.pages[Math.max(0, this.currentPage - 1)] || this.pages[0];
-    const targetZ = Math.max(0.25, Math.min(3.0, (this.vpW - 56) / p.w));
+    const pad = this.vpW < 520 ? 16 : this.vpW < 1024 ? 28 : 56;
+    const targetZ = Math.max(this.getMinZoom(), Math.min(3.0, (this.vpW - pad) / p.w));
     if (animate) {
       this.targetZoom = targetZ;
       this.targetCamX = 0;
@@ -857,7 +1003,7 @@ export class GpuPdfViewport {
     const p = this.pages[Math.max(0, this.currentPage - 1)] || this.pages[0];
     const zx = (this.vpW - 48) / p.w;
     const zy = (this.vpH - 48) / p.h;
-    const targetZ = Math.max(0.2, Math.min(3.0, Math.min(zx, zy)));
+    const targetZ = Math.max(this.getMinZoom(), Math.min(3.0, Math.min(zx, zy)));
     const targetY = p.y + p.h / 2;
     if (animate) {
       this.targetZoom = targetZ;
@@ -875,8 +1021,9 @@ export class GpuPdfViewport {
   }
 
   zoomBy(factor, screenX = this.vpW / 2, screenY = this.vpH / 2) {
+    const minZ = this.getMinZoom();
     const baseZ = this.targetZoom ?? this.zoom;
-    const nextZ = Math.max(0.08, Math.min(8.0, baseZ * factor));
+    const nextZ = Math.max(minZ, Math.min(MAX_ZOOM, baseZ * factor));
     const wx = this.camX + (screenX - this.vpW / 2) / this.zoom;
     const wy = this.camY + (screenY - this.vpH / 2) / this.zoom;
     this.zoom = nextZ;
@@ -890,7 +1037,8 @@ export class GpuPdfViewport {
   }
 
   setZoom(nextZ) {
-    const clamped = Math.max(0.08, Math.min(8.0, nextZ));
+    const minZ = this.getMinZoom();
+    const clamped = Math.max(minZ, Math.min(MAX_ZOOM, nextZ));
     this.targetZoom = clamped;
     this._emitState({ zoom: clamped });
   }
@@ -939,7 +1087,10 @@ export class GpuPdfViewport {
 
     let minX = this.worldBounds.minX + halfW;
     let maxX = this.worldBounds.maxX - halfW;
-    if (minX > maxX) {
+    if (
+      (this.layoutMode === "stream" && this._streamMaxW > 0 && this._streamMaxW * this.zoom <= this.vpW) ||
+      minX > maxX
+    ) {
       const midX = (this.worldBounds.minX + this.worldBounds.maxX) / 2;
       minX = midX;
       maxX = midX;
@@ -1050,7 +1201,7 @@ export class GpuPdfViewport {
     const rect = this.rootEl.getBoundingClientRect();
     this.vpW = Math.max(1, rect.width);
     this.vpH = Math.max(1, rect.height);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2.0);
     this.canvas.width = Math.round(this.vpW * this.dpr);
     this.canvas.height = Math.round(this.vpH * this.dpr);
     this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -1064,6 +1215,13 @@ export class GpuPdfViewport {
     }
     this.scrollSticky.style.width = `${this.vpW}px`;
     this.scrollSticky.style.height = `${this.vpH}px`;
+    const minZ = this.getMinZoom();
+    if (this.pages.length > 0 && this.zoom < minZ) {
+      this.zoom = minZ;
+      this.targetZoom = null;
+      this._emitState({ zoom: this.zoom });
+    }
+    this._clampCamera();
     this._syncScrollHostFromCamera();
   }
 
@@ -1085,19 +1243,25 @@ export class GpuPdfViewport {
         return;
       }
 
-      this.targetCamX = null;
-      this.targetCamY = null;
-
       if (e.shiftKey && Math.abs(dx) < 1) {
         dx = dy;
         dy = 0;
       }
 
-      this.camX += dx / this.zoom;
-      this.camY += dy / this.zoom;
-      this.velX = (dx / this.zoom) * 0.16;
-      this.velY = (dy / this.zoom) * 0.16;
-      this._clampCamera();
+      if (dx === 0 && dy === 0) return;
+
+      const { minX, maxX, minY, maxY } = this._getCameraBounds();
+      this.velX = 0;
+      this.velY = 0;
+
+      if (dx !== 0 || this.targetCamX !== null) {
+        const baseX = this.targetCamX ?? this.camX;
+        this.targetCamX = Math.max(minX, Math.min(maxX, baseX + dx / this.zoom));
+      }
+      if (dy !== 0 || this.targetCamY !== null) {
+        const baseY = this.targetCamY ?? this.camY;
+        this.targetCamY = Math.max(minY, Math.min(maxY, baseY + dy / this.zoom));
+      }
     };
 
     this._onScrollHostScroll = () => {
@@ -1105,6 +1269,7 @@ export class GpuPdfViewport {
     };
 
     this._onMouseDown = (e) => {
+      if (this._pinchState) return;
       // Allow clicking native scrollbars without triggering drag-pan
       const hostRect = this.scrollHost.getBoundingClientRect();
       if (
@@ -1244,10 +1409,93 @@ export class GpuPdfViewport {
       }
     };
 
-    this._onPointerDown = (e) => {
-      if (e.button !== 0 || this.spacePressed || this.layoutMode !== "stream" || !this._isDrawTool()) {
+    this._hidePenHover = () => {
+      if (this.penHoverEl) this.penHoverEl.classList.add("hidden");
+    };
+
+    this._updatePenHover = (e) => {
+      if (!this.penHoverEl) return;
+      if (
+        e.pointerType !== "pen" ||
+        this.layoutMode !== "stream" ||
+        !this._isDrawTool() ||
+        this.spacePressed
+      ) {
+        this._hidePenHover();
         return;
       }
+      const rect = this.rootEl.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const isErase =
+        this._tempEraser ||
+        this.interactionTool === "eraser" ||
+        e.button === 5 ||
+        (e.buttons & 32) !== 0 ||
+        e.button === 2 ||
+        (e.buttons & 2) !== 0;
+
+      const worldWidth = isErase
+        ? (this.eraserRadius * 2) / Math.min(2.2, Math.max(0.5, this.zoom))
+        : this.interactionTool === "highlighter"
+          ? this.highlighterWidth
+          : this.penWidth;
+      const diamPx = Math.max(4, Math.min(96, worldWidth * this.zoom));
+      const color = isErase
+        ? "#f8fafc"
+        : this.interactionTool === "highlighter"
+          ? this.highlighterColor
+          : this.penColor;
+
+      this.penHoverEl.classList.remove("hidden");
+      this.penHoverEl.classList.toggle("is-eraser", isErase);
+      this.penHoverEl.style.width = `${diamPx}px`;
+      this.penHoverEl.style.height = `${diamPx}px`;
+      this.penHoverEl.style.borderColor = color;
+      this.penHoverEl.style.transform = `translate3d(${x - diamPx / 2}px, ${y - diamPx / 2}px, 0)`;
+    };
+
+    this._isPenActiveOrRecent = () => {
+      return this._activePointerType === "pen" || performance.now() - this._lastPenTime < PALM_GRACE_MS;
+    };
+
+    this._onContextMenu = (e) => {
+      if (this._isDrawTool() && (this._isPenActiveOrRecent() || this._stylusDetected)) {
+        e.preventDefault();
+      }
+    };
+
+    this._onPointerDown = (e) => {
+      const isPen = e.pointerType === "pen";
+      const isTouch = e.pointerType === "touch";
+
+      if (isPen) {
+        this._lastPenTime = performance.now();
+        if (!this._stylusDetected) {
+          this._stylusDetected = true;
+          this._emitState({});
+        }
+      }
+
+      // Palm rejection: ignore touch during/right after pen input, or when pen-only mode is ON
+      if (isTouch && (this._isPenActiveOrRecent() || (this.penOnlyMode && this._isDrawTool()))) {
+        return;
+      }
+
+      if (this._pinchState && !isPen) {
+        return;
+      }
+      if (this.spacePressed || this.layoutMode !== "stream" || !this._isDrawTool()) {
+        return;
+      }
+
+      // Support Xiaomi Stylus side/barrel button (button 2 / bits 2) and hardware eraser (button 5 / bits 32)
+      const penEraseButton =
+        isPen && (e.button === 2 || e.button === 5 || (e.buttons & 2) !== 0 || (e.buttons & 32) !== 0);
+      if (e.button !== 0 && !penEraseButton) {
+        return;
+      }
+
       const hostRect = this.scrollHost.getBoundingClientRect();
       if (
         e.clientX - hostRect.left >= this.scrollHost.clientWidth ||
@@ -1260,11 +1508,17 @@ export class GpuPdfViewport {
       if (!pNum) return;
 
       e.preventDefault();
+      this._touchScrollState = null;
+      this._pinchState = null;
       this.scrollHost.focus({ preventScroll: true });
       this.activePointerId = e.pointerId;
+      this._activePointerType = e.pointerType;
+      this._tempEraser = penEraseButton;
+      this._predictedPoints = [];
       try { this.rootEl.setPointerCapture(e.pointerId); } catch {}
+      this._updatePenHover(e);
 
-      if (this.interactionTool === "eraser") {
+      if (this.interactionTool === "eraser" || this._tempEraser) {
         this.isErasing = true;
         this._erasedBatch = [];
         this._eraseAtWorld(wx, wy);
@@ -1277,10 +1531,12 @@ export class GpuPdfViewport {
       const isHighlighter = this.interactionTool === "highlighter";
       const color = isHighlighter ? this.highlighterColor : this.penColor;
       const width = isHighlighter ? this.highlighterWidth : this.penWidth;
-      const pressure = e.pointerType === "pen" && e.pressure > 0 ? e.pressure : 0.65;
+      const hasPressure = isPen && e.pressure > 0;
+      const pressure = hasPressure ? Math.max(0.02, Math.min(1.0, e.pressure)) : 0.65;
+      const tilt = isPen ? Math.hypot(e.tiltX || 0, e.tiltY || 0) : 0;
 
-      this._lastDrawSample = { x: lx, y: ly, t: performance.now(), p: pressure };
-      this._smoothCursor = { x: lx, y: ly, rawX: lx, rawY: ly };
+      this._lastDrawSample = { x: lx, y: ly, t: performance.now(), p: pressure, tilt };
+      this._smoothCursor = { x: lx, y: ly, rawX: lx, rawY: ly, p: pressure, tilt };
       this.activeStroke = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         pageNum: pNum,
@@ -1289,7 +1545,9 @@ export class GpuPdfViewport {
         rgb: hexToRgbNorm(color),
         width,
         opacity: isHighlighter ? 0.44 : 1.0,
-        points: [{ x: lx, y: ly, p: pressure }],
+        penStyle: isHighlighter ? "highlighter" : this.penStyle,
+        hasPressure,
+        points: [{ x: lx, y: ly, p: pressure, t: tilt }],
         _straight: false,
         _dirty: true,
         _liveSegCount: 0,
@@ -1297,6 +1555,15 @@ export class GpuPdfViewport {
     };
 
     this._onPointerMove = (e) => {
+      if (e.pointerType === "pen") {
+        this._lastPenTime = performance.now();
+        if (!this._stylusDetected) {
+          this._stylusDetected = true;
+          this._emitState({});
+        }
+        this._updatePenHover(e);
+      }
+
       if (this.activePointerId === null || e.pointerId !== this.activePointerId) return;
       const events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
       const samples = events.length > 0 ? events : [e];
@@ -1313,8 +1580,11 @@ export class GpuPdfViewport {
       const page = this.pages[this.activeStroke.pageNum - 1];
       if (!page) return;
 
-      const stab = this.drawStabilizer;
-      const minStep = Math.max(1.0, (1.8 + stab * 4.4) / this.zoom);
+      const isPen = this._activePointerType === "pen";
+      // Non-destructive capture: store exact raw stylus/pointer samples without reshaping geometry
+      const minStep = isPen
+        ? Math.max(0.25, 0.4 / this.zoom)
+        : Math.max(0.6, 1.0 / this.zoom);
 
       for (const ev of samples) {
         const { wx, wy } = this._screenToWorld(ev.clientX, ev.clientY);
@@ -1324,52 +1594,67 @@ export class GpuPdfViewport {
 
         if (e.shiftKey) {
           const first = this.activeStroke.points[0];
-          this.activeStroke.points = [first, { x: rawX, y: rawY, p: 0.65 }];
+          this.activeStroke.points = [first, { x: rawX, y: rawY, p: first.p ?? 0.65, t: 0 }];
           this.activeStroke._straight = true;
           this.activeStroke._dirty = true;
-          this._smoothCursor = { x: rawX, y: rawY, rawX, rawY };
+          this._predictedPoints = [];
+          this._smoothCursor = { x: rawX, y: rawY, rawX, rawY, p: first.p ?? 0.65, tilt: 0 };
           continue;
         }
         this.activeStroke._straight = false;
 
-        // Velocity-adaptive EMA stabilizer (StreamLine): smooths slow tremor, stays responsive on fast strokes
-        const sc = this._smoothCursor || { x: rawX, y: rawY, rawX, rawY };
-        const rawMovePx = Math.hypot(rawX - sc.x, rawY - sc.y) * this.zoom;
-        const speedFactor = Math.min(1, rawMovePx / 28);
-        const baseAlpha = 1 - stab * 0.78;
-        const alpha = stab <= 0.01 ? 1 : Math.min(0.85, baseAlpha * 0.55 + speedFactor * 0.42);
-        const lx = sc.x + (rawX - sc.x) * alpha;
-        const ly = sc.y + (rawY - sc.y) * alpha;
-        sc.x = lx;
-        sc.y = ly;
-        sc.rawX = rawX;
-        sc.rawY = rawY;
-        this._smoothCursor = sc;
-
         const prev = this._lastDrawSample;
-        const dist = Math.hypot(lx - prev.x, ly - prev.y);
-        if (dist < minStep) continue;
-
         let pressure;
-        if (ev.pointerType === "pen" && ev.pressure > 0) {
-          pressure = prev.p * 0.65 + ev.pressure * 0.35;
+        let tilt = prev.tilt || 0;
+        if (isPen) {
+          const rawP = ev.pressure > 0 ? ev.pressure : e.pressure > 0 ? e.pressure : prev.p;
+          if (rawP > 0) this.activeStroke.hasPressure = true;
+          pressure = Math.max(0.02, Math.min(1.0, rawP));
+          tilt = Math.hypot(ev.tiltX || e.tiltX || 0, ev.tiltY || e.tiltY || 0);
         } else {
+          const distTmp = Math.hypot(rawX - prev.x, rawY - prev.y);
           const dt = Math.max(12, now - prev.t);
-          const speed = (dist * this.zoom) / dt;
+          const speed = (distTmp * this.zoom) / dt;
           const targetP = Math.max(0.35, Math.min(0.9, 0.82 - speed * 0.16));
           pressure = prev.p * 0.86 + targetP * 0.14;
         }
 
-        this.activeStroke.points.push({ x: lx, y: ly, p: pressure });
+        this._smoothCursor = { x: rawX, y: rawY, rawX, rawY, p: pressure, tilt };
+
+        const dist = Math.hypot(rawX - prev.x, rawY - prev.y);
+        if (dist < minStep) continue;
+
+        this.activeStroke.points.push({ x: rawX, y: rawY, p: pressure, t: tilt });
         this.activeStroke._dirty = true;
-        this._lastDrawSample = { x: lx, y: ly, t: now, p: pressure };
+        this._lastDrawSample = { x: rawX, y: rawY, t: now, p: pressure, tilt };
+      }
+
+      // Low-latency predicted tip preview for stylus (never committed to final stroke)
+      this._predictedPoints = [];
+      if (isPen && !e.shiftKey && typeof e.getPredictedEvents === "function") {
+        const predicted = e.getPredictedEvents();
+        const cap = Math.min(2, predicted.length);
+        for (let i = 0; i < cap; i++) {
+          const pv = predicted[i];
+          const { wx, wy } = this._screenToWorld(pv.clientX, pv.clientY);
+          const px = Math.max(0, Math.min(page.w, wx - page.x));
+          const py = Math.max(0, Math.min(page.h, wy - page.y));
+          const pp = pv.pressure > 0 ? pv.pressure : this._smoothCursor?.p ?? 0.65;
+          this._predictedPoints.push({ x: px, y: py, p: pp, t: this._smoothCursor?.tilt ?? 0 });
+        }
+        this.activeStroke._dirty = true;
       }
     };
 
     this._finishPointerDraw = (e) => {
       if (this.activePointerId === null || (e && e.pointerId !== this.activePointerId)) return;
       try { this.rootEl.releasePointerCapture(this.activePointerId); } catch {}
+      const wasPen = this._activePointerType === "pen";
+      if (wasPen) this._lastPenTime = performance.now();
       this.activePointerId = null;
+      this._activePointerType = null;
+      this._tempEraser = false;
+      this._predictedPoints = [];
 
       if (this.isErasing) {
         this.isErasing = false;
@@ -1385,15 +1670,22 @@ export class GpuPdfViewport {
       if (this.activeStroke) {
         const stroke = this.activeStroke;
         this.activeStroke = null;
-        if (!stroke._straight && stroke.points.length >= 4 && this.drawStabilizer > 0.05) {
-          const eps = (0.35 + this.drawStabilizer * 0.75) / Math.max(0.5, this.zoom);
-          const passes = this.drawStabilizer >= 0.5 ? 3 : 2;
-          stroke.points = relaxStrokePoints(
-            simplifyStrokePoints(stroke.points, eps),
-            passes,
-            0.35 + this.drawStabilizer * 0.2
-          );
+
+        // Snap final point directly to actual pen lift position (zero short-stop)
+        if (!stroke._straight && this._smoothCursor) {
+          const last = stroke.points[stroke.points.length - 1];
+          const dx = this._smoothCursor.rawX - last.x;
+          const dy = this._smoothCursor.rawY - last.y;
+          if (Math.hypot(dx, dy) > 0.25 / Math.max(0.5, this.zoom)) {
+            stroke.points.push({
+              x: this._smoothCursor.rawX,
+              y: this._smoothCursor.rawY,
+              p: this._smoothCursor.p ?? last.p ?? 0.65,
+              t: this._smoothCursor.tilt ?? 0,
+            });
+          }
         }
+
         this._smoothCursor = null;
         stroke.bounds = computeStrokeBounds(stroke);
         stroke._dirty = true;
@@ -1404,13 +1696,122 @@ export class GpuPdfViewport {
       }
     };
 
+    const getTouchPair = (touches) => {
+      const rect = this.rootEl.getBoundingClientRect();
+      const t0 = touches[0];
+      const t1 = touches[1];
+      return {
+        midX: (t0.clientX + t1.clientX) / 2 - rect.left,
+        midY: (t0.clientY + t1.clientY) / 2 - rect.top,
+        dist: Math.max(1, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)),
+      };
+    };
+
+    this._onTouchStart = (e) => {
+      // Never cancel an active stylus stroke when resting your palm on the Xiaomi Pad 7!
+      if (this._activePointerType === "pen") {
+        e.preventDefault();
+        return;
+      }
+
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        this._touchScrollState = null;
+        this.activeStroke = null;
+        this.isErasing = false;
+        this.activePointerId = null;
+        this._activePointerType = null;
+        this._predictedPoints = [];
+        this.isDragging = false;
+        this._pinchState = getTouchPair(e.touches);
+        return;
+      }
+
+      // Single-finger smooth scrolling while in pen-only draw mode (if no recent palm/pen activity)
+      if (
+        e.touches.length === 1 &&
+        this._isDrawTool() &&
+        this.penOnlyMode &&
+        this.layoutMode === "stream" &&
+        !this._isPenActiveOrRecent()
+      ) {
+        const t = e.touches[0];
+        this._touchScrollState = { lastX: t.clientX, lastY: t.clientY, lastT: performance.now() };
+        this.velX = 0;
+        this.velY = 0;
+        this.targetCamX = null;
+        this.targetCamY = null;
+      }
+    };
+
+    this._onTouchMove = (e) => {
+      if (this._activePointerType === "pen") {
+        e.preventDefault();
+        return;
+      }
+
+      if (this._pinchState && e.touches.length === 2) {
+        e.preventDefault();
+        const next = getTouchPair(e.touches);
+        const factor = next.dist / this._pinchState.dist;
+        const minZ = this.getMinZoom();
+        const nextZ = Math.max(minZ, Math.min(MAX_ZOOM, this.zoom * factor));
+        const wx = this.camX + (this._pinchState.midX - this.vpW / 2) / this.zoom;
+        const wy = this.camY + (this._pinchState.midY - this.vpH / 2) / this.zoom;
+        this.zoom = nextZ;
+        this.targetZoom = null;
+        this.targetCamX = null;
+        this.targetCamY = null;
+        this.velX = 0;
+        this.velY = 0;
+        this.camX = wx - (next.midX - this.vpW / 2) / nextZ;
+        this.camY = wy - (next.midY - this.vpH / 2) / nextZ;
+        this._pinchState = next;
+        this._clampCamera();
+        this._emitState({ zoom: this.zoom });
+        return;
+      }
+
+      if (this._touchScrollState && e.touches.length === 1 && !this._isPenActiveOrRecent()) {
+        e.preventDefault();
+        const t = e.touches[0];
+        const dx = t.clientX - this._touchScrollState.lastX;
+        const dy = t.clientY - this._touchScrollState.lastY;
+        const now = performance.now();
+        const dt = Math.max(8, now - this._touchScrollState.lastT);
+        this.camX -= dx / this.zoom;
+        this.camY -= dy / this.zoom;
+        this.velX = (-dx / this.zoom) * (16 / dt);
+        this.velY = (-dy / this.zoom) * (16 / dt);
+        this._touchScrollState.lastX = t.clientX;
+        this._touchScrollState.lastY = t.clientY;
+        this._touchScrollState.lastT = now;
+        this._clampCamera();
+      }
+    };
+
+    this._onTouchEnd = (e) => {
+      if (e.touches.length < 2) {
+        this._pinchState = null;
+      }
+      if (e.touches.length === 0) {
+        this._touchScrollState = null;
+      }
+    };
+
     this.scrollHost.addEventListener("scroll", this._onScrollHostScroll, { passive: true });
     this.rootEl.addEventListener("wheel", this._onWheel, { passive: false });
+    this.rootEl.addEventListener("touchstart", this._onTouchStart, { passive: false });
+    this.rootEl.addEventListener("touchmove", this._onTouchMove, { passive: false });
+    this.rootEl.addEventListener("touchend", this._onTouchEnd, { passive: true });
+    this.rootEl.addEventListener("touchcancel", this._onTouchEnd, { passive: true });
     this.rootEl.addEventListener("mousedown", this._onMouseDown);
     this.rootEl.addEventListener("pointerdown", this._onPointerDown);
     this.rootEl.addEventListener("pointermove", this._onPointerMove);
     this.rootEl.addEventListener("pointerup", this._finishPointerDraw);
     this.rootEl.addEventListener("pointercancel", this._finishPointerDraw);
+    this.rootEl.addEventListener("pointerleave", this._hidePenHover);
+    this.rootEl.addEventListener("contextmenu", this._onContextMenu);
     window.addEventListener("mousemove", this._onMouseMove);
     window.addEventListener("mouseup", this._onMouseUp);
     this.rootEl.addEventListener("dblclick", this._onDblClick);
@@ -1443,6 +1844,12 @@ export class GpuPdfViewport {
     if (nextY !== this.camY) this.velY = 0;
     this.camX = nextX;
     this.camY = nextY;
+    if (this.targetCamX !== null) {
+      this.targetCamX = Math.max(minX, Math.min(maxX, this.targetCamX));
+    }
+    if (this.targetCamY !== null) {
+      this.targetCamY = Math.max(minY, Math.min(maxY, this.targetCamY));
+    }
   }
 
   _tick(now) {
@@ -1476,7 +1883,7 @@ export class GpuPdfViewport {
         this.zoom = this.targetZoom;
         this.targetZoom = null;
       } else {
-        this.zoom += diff * Math.min(1, 0.22 * frameScale);
+        this.zoom += diff * (1 - Math.exp(-16 * dtSec));
       }
       this._clampCamera();
     }
@@ -1491,24 +1898,27 @@ export class GpuPdfViewport {
     }
 
     if (this.targetCamX !== null || this.targetCamY !== null) {
+      // Frame-rate-independent exponential smoothing for wheel & scrollToPage animations
+      const followAlpha = 1 - Math.exp(-16 * dtSec);
+      const settleEps = 0.25 / Math.max(0.08, this.zoom);
       let moving = false;
       if (this.targetCamX !== null) {
         const dx = this.targetCamX - this.camX;
-        if (Math.abs(dx) < 0.35) {
+        if (Math.abs(dx) < settleEps) {
           this.camX = this.targetCamX;
           this.targetCamX = null;
         } else {
-          this.camX += dx * Math.min(1, 0.22 * frameScale);
+          this.camX += dx * followAlpha;
           moving = true;
         }
       }
       if (this.targetCamY !== null) {
         const dy = this.targetCamY - this.camY;
-        if (Math.abs(dy) < 0.35) {
+        if (Math.abs(dy) < settleEps) {
           this.camY = this.targetCamY;
           this.targetCamY = null;
         } else {
-          this.camY += dy * Math.min(1, 0.22 * frameScale);
+          this.camY += dy * followAlpha;
           moving = true;
         }
       }
@@ -1675,7 +2085,7 @@ export class GpuPdfViewport {
     const gl = this.gl;
     if (isLive) {
       if (stroke._dirty) {
-        const segs = buildStrokeSegments(stroke);
+        const segs = buildStrokeSegments(stroke, this._predictedPoints);
         stroke._liveSegCount = segs.length / 6;
         gl.bindBuffer(gl.ARRAY_BUFFER, this.liveStrokeVbo);
         gl.bufferData(gl.ARRAY_BUFFER, segs, gl.DYNAMIC_DRAW);
@@ -1711,7 +2121,7 @@ export class GpuPdfViewport {
     gl.uniform1f(this.strokeLoc.uAaWorld, aaWorld);
     const rgb = stroke.rgb || (stroke.rgb = hexToRgbNorm(stroke.color));
     gl.uniform3f(this.strokeLoc.uColor, rgb[0], rgb[1], rgb[2]);
-    gl.uniform1f(this.strokeLoc.uAlpha, alphaOverride ?? stroke.opacity);
+    gl.uniform1f(this.strokeLoc.uAlpha, alphaOverride ?? (stroke.tool === "highlighter" ? stroke.opacity : 1.0));
 
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
   }
@@ -1719,7 +2129,8 @@ export class GpuPdfViewport {
   _renderVectorStrokes(visible, camVec) {
     if (!this.strokesByPage && !this.activeStroke) return;
     const gl = this.gl;
-    const aaWorld = 1.25 / Math.max(0.05, this.zoom * this.dpr);
+    const aaWorld = 0.65 / Math.max(0.05, this.zoom * this.dpr);
+    const hlAaWorld = 1.0 / Math.max(0.05, this.zoom * this.dpr);
 
     const highlighters = [];
     const pens = [];
@@ -1752,7 +2163,7 @@ export class GpuPdfViewport {
       gl.blendEquation(gl.MAX);
       gl.blendFunc(gl.ONE, gl.ONE);
 
-      this._drawSingleStrokeInstanced(item.s, item.p, camVec, aaWorld, item.live, 1.0);
+      this._drawSingleStrokeInstanced(item.s, item.p, camVec, hlAaWorld, item.live, 1.0);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -1775,9 +2186,9 @@ export class GpuPdfViewport {
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
-    // Restore standard alpha blending for crisp opaque vector pens
+    // Restore standard alpha blending for crisp 100% opaque vector pens
     gl.blendEquation(gl.FUNC_ADD);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     for (const item of pens) {
       this._drawSingleStrokeInstanced(item.s, item.p, camVec, aaWorld, item.live, 1.0);
@@ -1785,6 +2196,11 @@ export class GpuPdfViewport {
   }
 
   _syncTextLayers(visible) {
+    const syncKey = `${this.camX.toFixed(3)}|${this.camY.toFixed(3)}|${this.zoom.toFixed(5)}|${this.layoutMode}|${this.vpW}|${this.vpH}|${visible[0]?.pageNum ?? 0}|${visible.length}`;
+    if (syncKey === this._lastTextSyncKey) return;
+    this._lastTextSyncKey = syncKey;
+    this._renderScanDirty = true;
+
     if (this.layoutMode !== "stream" || this.zoom < 0.32) {
       for (const entry of this.textLayers.values()) {
         entry.wrapper.style.display = "none";
@@ -1876,6 +2292,8 @@ export class GpuPdfViewport {
 
   _scheduleRenders(visible, vx0, vx1, vy0, vy1) {
     if (!this.doc) return;
+    if (!this._renderScanDirty && this.activeRenders.size === 0) return;
+    this._renderScanDirty = false;
 
     // Cancel offscreen active renders if queue is busy
     const visibleNums = new Set(visible.map((p) => p.pageNum));
@@ -2035,6 +2453,7 @@ export class GpuPdfViewport {
       }
     } finally {
       this.activeRenders.delete(key);
+      this._renderScanDirty = true;
     }
   }
 
@@ -2228,11 +2647,17 @@ export class GpuPdfViewport {
     this.resizeObserver.disconnect();
     this.scrollHost.removeEventListener("scroll", this._onScrollHostScroll);
     this.rootEl.removeEventListener("wheel", this._onWheel);
+    this.rootEl.removeEventListener("touchstart", this._onTouchStart);
+    this.rootEl.removeEventListener("touchmove", this._onTouchMove);
+    this.rootEl.removeEventListener("touchend", this._onTouchEnd);
+    this.rootEl.removeEventListener("touchcancel", this._onTouchEnd);
     this.rootEl.removeEventListener("mousedown", this._onMouseDown);
     this.rootEl.removeEventListener("pointerdown", this._onPointerDown);
     this.rootEl.removeEventListener("pointermove", this._onPointerMove);
     this.rootEl.removeEventListener("pointerup", this._finishPointerDraw);
     this.rootEl.removeEventListener("pointercancel", this._finishPointerDraw);
+    this.rootEl.removeEventListener("pointerleave", this._hidePenHover);
+    this.rootEl.removeEventListener("contextmenu", this._onContextMenu);
     window.removeEventListener("mousemove", this._onMouseMove);
     window.removeEventListener("mouseup", this._onMouseUp);
     this.rootEl.removeEventListener("dblclick", this._onDblClick);

@@ -6,6 +6,11 @@
   "scripts": {
     "start": "bun run index.ts --open",
     "serve": "bun run index.ts",
+    "build:linux": "bun run scripts/build.ts --target=linux",
+    "build:win": "bun run scripts/build.ts --target=windows",
+    "build:all": "bun run scripts/build.ts --target=all",
+    "build:bin": "bun run scripts/build.ts --target=linux --install",
+    "install:bin": "bun run scripts/build.ts --target=all --install",
     "typecheck": "bun check"
   },
   "devDependencies": {
