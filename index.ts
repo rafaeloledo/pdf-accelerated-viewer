@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -66,53 +66,94 @@ function resolveAppRoot(): string {
 const APP_ROOT = resolveAppRoot();
 const USE_EMBEDDED_ASSETS = Boolean(EMBEDDED_ASSETS && !process.env.PDF_VIEWER_ROOT?.trim());
 
+function resolveDataRoot(): string {
+  if (existsSync(path.join(APP_ROOT, "package.json"))) {
+    return APP_ROOT;
+  }
+  const repoFallback = path.join(os.homedir(), "repos", "pdf-accelerated-viewer");
+  if (existsSync(path.join(repoFallback, "package.json"))) {
+    return repoFallback;
+  }
+  if (!isRunningFromBunCli()) {
+    return path.dirname(process.execPath);
+  }
+  return process.cwd();
+}
+
+const DATA_ROOT = resolveDataRoot();
+
+interface UserConfig {
+  pdfRoot?: string;
+  stateDir?: string;
+}
+
+function getConfigPath(): string {
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
+    return path.join(appData, "pdf-viewer", "config.json");
+  }
+  const xdg = process.env.XDG_CONFIG_HOME?.trim() || path.join(os.homedir(), ".config");
+  return path.join(xdg, "pdf-viewer", "config.json");
+}
+
+function loadUserConfig(): UserConfig {
+  const cfgPath = getConfigPath();
+  try {
+    if (!existsSync(cfgPath)) return {};
+    const raw = readFileSync(cfgPath, "utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const obj = parsed as Record<string, unknown>;
+      return {
+        pdfRoot: typeof obj.pdfRoot === "string" && obj.pdfRoot.trim() ? expandHome(obj.pdfRoot.trim()) : undefined,
+        stateDir: typeof obj.stateDir === "string" && obj.stateDir.trim() ? expandHome(obj.stateDir.trim()) : undefined,
+      };
+    }
+  } catch (err) {
+    console.warn(`Aviso: falha ao ler ${cfgPath}:`, err);
+  }
+  return {};
+}
+
+const USER_CONFIG = loadUserConfig();
+
 function resolvePdfRoot(): string {
   const fromCli = CLI.rootArg?.trim();
-  if (fromCli) {
-    return expandHome(fromCli);
-  }
+  if (fromCli) return expandHome(fromCli);
 
   const fromEnv = process.env.PDF_ROOT?.trim();
-  if (fromEnv) {
-    return expandHome(fromEnv);
+  if (fromEnv) return expandHome(fromEnv);
+
+  if (USER_CONFIG.pdfRoot) {
+    if (existsSync(USER_CONFIG.pdfRoot)) return USER_CONFIG.pdfRoot;
+    console.warn(`Aviso: pdfRoot configurado não encontrado (${USER_CONFIG.pdfRoot}); usando fallback local.`);
   }
 
-  const candidates = [
-    !isRunningFromBunCli() ? path.join(path.dirname(process.execPath), "provas_concursos_ti") : "",
-    path.join(process.cwd(), "provas_concursos_ti"),
-    path.join(os.homedir(), "provas_concursos_ti"),
-    path.join(os.homedir(), "Documents", "provas_concursos_ti"),
-    path.join(os.homedir(), "Documentos", "provas_concursos_ti"),
-    path.resolve(APP_ROOT, "..", "provas_concursos_ti"),
-  ].filter(Boolean);
-
-  return candidates.find((dir) => existsSync(dir)) ?? path.join(os.homedir(), "provas_concursos_ti");
+  return path.join(DATA_ROOT, "library");
 }
 
 const PDF_ROOT = resolvePdfRoot();
 const PUBLIC_DIR = path.join(APP_ROOT, "public");
 const PDFJS_DIR = path.join(APP_ROOT, "node_modules", "pdfjs-dist");
-const STUDY_DIR = path.join(APP_ROOT, "study-materials");
 
 function resolveStateDir(): string {
   const fromEnv = process.env.STATE_DIR?.trim();
   if (fromEnv) return expandHome(fromEnv);
-  if (existsSync(path.join(APP_ROOT, "package.json"))) {
-    return path.join(APP_ROOT, "state");
+
+  if (USER_CONFIG.stateDir) {
+    if (existsSync(USER_CONFIG.stateDir)) return USER_CONFIG.stateDir;
+    console.warn(`Aviso: stateDir configurado não encontrado (${USER_CONFIG.stateDir}); usando fallback local.`);
   }
-  const repoFallback = path.join(os.homedir(), "repos", "pdf-accelerated-viewer");
-  if (existsSync(path.join(repoFallback, "package.json"))) {
-    return path.join(repoFallback, "state");
-  }
-  if (!isRunningFromBunCli()) {
-    return path.join(path.dirname(process.execPath), "state");
-  }
-  return path.join(process.cwd(), "state");
+
+  return path.join(DATA_ROOT, "state");
 }
 
 const STATE_DIR = resolveStateDir();
 const STATE_FILE = path.join(STATE_DIR, "state.json");
 const DRAWINGS_FILE = path.join(STATE_DIR, "drawings.json");
+
+mkdirSync(PDF_ROOT, { recursive: true });
+mkdirSync(STATE_DIR, { recursive: true });
 
 type JsonObj = Record<string, unknown>;
 
@@ -133,7 +174,6 @@ const DEFAULT_APP_STATE: JsonObj = {
   },
   search: {
     catalogQuery: "",
-    category: "all",
   },
   draw: {
     penColor: "#000000",
@@ -142,12 +182,6 @@ const DEFAULT_APP_STATE: JsonObj = {
     highlighterWidth: 14.0,
     penStyle: "fountain",
     penOnlyMode: true,
-  },
-  study: {
-    open: false,
-    expanded: false,
-    groupId: null,
-    checks: {},
   },
   updatedAt: 0,
 };
@@ -239,138 +273,97 @@ function scheduleSaveDrawings() {
   }, 120);
 }
 
-type FileCategory = "edital" | "prova" | "gabarito" | "discursiva" | "outros";
-
-interface CatalogFile {
+interface PdfDocEntry {
+  id: string;
   name: string;
   title: string;
-  category: FileCategory;
+  folder: string;
   sizeBytes: number;
+  modifiedAt: number;
   url: string;
 }
 
-interface CatalogGroup {
-  id: string;
-  order: number;
-  title: string;
-  year: string;
-  banca: string;
-  hasStudyMaterial: boolean;
-  files: CatalogFile[];
-}
-
-function hasStudyAsset(groupId: string): boolean {
-  if (!groupId || groupId.includes("/") || groupId.includes("\\") || groupId.includes("..")) {
-    return false;
-  }
-  const fileName = `${groupId}.md`;
-  if (USE_EMBEDDED_ASSETS) {
-    return EMBEDDED_ASSETS?.has(`/study/${fileName}`) ?? false;
-  }
-  return existsSync(path.join(STUDY_DIR, fileName));
-}
-
-function classifyFile(filename: string): FileCategory {
-  const lower = filename.toLowerCase();
-  if (lower.includes("gabarito") || lower.includes("alteracoes_gabaritos")) return "gabarito";
-  if (lower.includes("padrao_resposta") || lower.includes("espelho_discursiva") || lower.includes("discursiva") || lower.includes("pratica")) {
-    // Files that are specifically answer keys/standards or essay exams
-    if (lower.includes("padrao") || lower.includes("espelho")) return "gabarito";
-    if (lower.includes("prova_discursiva") || lower.includes("prova_pratica")) return "discursiva";
-    if (lower.includes("convocacao_discursiva")) return "edital";
-    return "discursiva";
-  }
-  if (lower.includes("edital") || lower.includes("cronograma") || lower.includes("anexo")) return "edital";
-  if (lower.includes("prova") || lower.includes("caderno")) return "prova";
-  return "outros";
-}
-
-function prettifyFilename(filename: string): string {
+function prettifyTitle(filename: string): string {
   return filename
     .replace(/\.pdf$/i, "")
-    .replace(/^\d+_/, "")
-    .replace(/_/g, " ")
-    .replace(/\bti\b/gi, "TI")
-    .replace(/\btic\b/gi, "TIC")
-    .replace(/\bcnu\b/gi, "CNU")
-    .replace(/\baffc\b/gi, "AFFC")
-    .replace(/\btbn\b/gi, "TBN")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+    .replace(/[_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || filename;
 }
 
-function parseGroupMeta(dirName: string): { order: number; title: string; year: string; banca: string } {
-  const match = dirName.match(/^(\d+)_(.+)$/);
-  const order = match ? parseInt(match[1]!, 10) : 999;
-  const rest = match ? match[2]! : dirName;
-  const parts = rest.split("_");
-
-  const yearMatch = rest.match(/(20\d{2})/);
-  const year = yearMatch ? yearMatch[1]! : "—";
-
-  const knownBancas = ["FGV", "Cebraspe", "Cesgranrio", "FCC", "Quadrix", "Consulplan", "Avalia"];
-  let banca = knownBancas.find((b) => rest.toLowerCase().includes(b.toLowerCase())) ?? "";
-  if (!banca && rest.includes("CNU2024")) banca = "Cesgranrio (CNU)";
-
-  const titleParts = parts.filter(
-    (p) => !knownBancas.some((b) => b.toLowerCase() === p.toLowerCase()) && p !== year
-  );
-  const title = titleParts
-    .join(" ")
-    .replace(/CNU(\d{4})/i, "CNU $1")
-    .replace(/\bTRF1\b/i, "TRF-1")
-    .replace(/\bSEFAZ BA\b/i, "SEFAZ-BA")
-    .replace(/\bTCE BA\b/i, "TCE-BA");
-
-  return { order, title, year, banca: banca || "Banca Oficial" };
+function sanitizeSegment(raw: string): string {
+  const cleaned = raw
+    .replace(/[/\\:*?"<>|\x00-\x1f]/g, "_")
+    .replace(/\.\.+/g, ".")
+    .trim();
+  return cleaned;
 }
 
-async function buildCatalog(): Promise<{ root: string; totalFiles: number; totalBytes: number; groups: CatalogGroup[] }> {
-  if (!existsSync(PDF_ROOT)) {
-    return { root: PDF_ROOT, totalFiles: 0, totalBytes: 0, groups: [] };
+function sanitizeFilename(raw: string): string {
+  const base = path.basename(raw || "documento.pdf");
+  const cleaned = sanitizeSegment(base) || "documento.pdf";
+  return cleaned.toLowerCase().endsWith(".pdf") ? cleaned : `${cleaned}.pdf`;
+}
+
+function sanitizeFolder(raw: string): string {
+  if (!raw) return "";
+  return raw
+    .split(/[/\\]+/)
+    .map((s) => sanitizeSegment(s))
+    .filter((s) => s && s !== "." && s !== "..")
+    .join("/");
+}
+
+function pickUniquePath(dir: string, filename: string): { fullPath: string; finalName: string } {
+  const ext = ".pdf";
+  const stem = filename.slice(0, -ext.length);
+  let candidate = filename;
+  let fullPath = path.join(dir, candidate);
+  let counter = 2;
+  while (existsSync(fullPath)) {
+    candidate = `${stem} (${counter})${ext}`;
+    fullPath = path.join(dir, candidate);
+    counter++;
   }
+  return { fullPath, finalName: candidate };
+}
 
-  const entries = await readdir(PDF_ROOT, { withFileTypes: true });
-  const groups: CatalogGroup[] = [];
-  let totalFiles = 0;
-  let totalBytes = 0;
+function encodeUrlPath(relPosix: string): string {
+  return "/pdfs/" + relPosix.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+}
 
+async function scanPdfs(dir: string, relPrefix: string, out: PdfDocEntry[]) {
+  const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const dirPath = path.join(PDF_ROOT, entry.name);
-    const dirFiles = await readdir(dirPath, { withFileTypes: true });
-    const pdfs: CatalogFile[] = [];
-
-    for (const f of dirFiles) {
-      if (!f.isFile() || !f.name.toLowerCase().endsWith(".pdf")) continue;
-      const fullPath = path.join(dirPath, f.name);
-      const info = await stat(fullPath);
-      pdfs.push({
-        name: f.name,
-        title: prettifyFilename(f.name),
-        category: classifyFile(f.name),
+    if (entry.name.startsWith(".")) continue;
+    const full = path.join(dir, entry.name);
+    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      await scanPdfs(full, rel, out);
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".pdf")) {
+      const info = await stat(full);
+      out.push({
+        id: rel,
+        name: entry.name,
+        title: prettifyTitle(entry.name),
+        folder: relPrefix,
         sizeBytes: info.size,
-        url: `/pdfs/${encodeURIComponent(entry.name)}/${encodeURIComponent(f.name)}`,
+        modifiedAt: Math.round(info.mtimeMs),
+        url: encodeUrlPath(rel),
       });
-      totalFiles++;
-      totalBytes += info.size;
     }
-
-    if (pdfs.length === 0) continue;
-    pdfs.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-    const meta = parseGroupMeta(entry.name);
-    groups.push({
-      id: entry.name,
-      order: meta.order,
-      title: meta.title,
-      year: meta.year,
-      banca: meta.banca,
-      hasStudyMaterial: hasStudyAsset(entry.name),
-      files: pdfs,
-    });
   }
+}
 
-  groups.sort((a, b) => a.order - b.order);
-  return { root: PDF_ROOT, totalFiles, totalBytes, groups };
+async function buildCatalog(): Promise<{ root: string; totalFiles: number; totalBytes: number; files: PdfDocEntry[] }> {
+  if (!existsSync(PDF_ROOT)) {
+    return { root: PDF_ROOT, totalFiles: 0, totalBytes: 0, files: [] };
+  }
+  const files: PdfDocEntry[] = [];
+  await scanPdfs(PDF_ROOT, "", files);
+  files.sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name, "pt-BR"));
+  const totalBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0);
+  return { root: PDF_ROOT, totalFiles: files.length, totalBytes, files };
 }
 
 function getContentType(filePath: string): string {
@@ -396,7 +389,15 @@ function getContentType(filePath: string): string {
 }
 
 function safeResolve(baseDir: string, relativeParts: string[]): string | null {
-  const decoded = relativeParts.map((p) => decodeURIComponent(p));
+  let decoded: string[];
+  try {
+    decoded = relativeParts.map((p) => decodeURIComponent(p));
+  } catch {
+    return null;
+  }
+  if (decoded.some((seg) => !seg || seg === "." || seg === ".." || seg.includes("/") || seg.includes("\\"))) {
+    return null;
+  }
   const resolved = path.resolve(baseDir, ...decoded);
   const baseWithSep = baseDir.endsWith(path.sep) ? baseDir : baseDir + path.sep;
   if (!resolved.startsWith(baseWithSep) && resolved !== baseDir) {
@@ -434,7 +435,6 @@ async function serveFileWithRanges(req: Request, filePath: string): Promise<Resp
     let end = endStr ? parseInt(endStr, 10) : size - 1;
 
     if (Number.isNaN(start)) {
-      // suffix-byte-range-spec: -N
       const suffix = parseInt(endStr ?? "0", 10);
       start = Math.max(0, size - suffix);
       end = size - 1;
@@ -473,7 +473,7 @@ async function serveFileWithRanges(req: Request, filePath: string): Promise<Resp
   });
 }
 
-function resolveAsset(prefix: "/public" | "/vendor/pdfjs" | "/study", diskBase: string, parts: string[]): string | null {
+function resolveAsset(prefix: "/public" | "/vendor/pdfjs", diskBase: string, parts: string[]): string | null {
   let decoded: string[];
   try {
     decoded = parts.map((p) => decodeURIComponent(p));
@@ -493,6 +493,112 @@ function resolveAsset(prefix: "/public" | "/vendor/pdfjs" | "/study", diskBase: 
   return safeResolve(diskBase, parts);
 }
 
+async function handleUploadPdf(req: Request): Promise<Response> {
+  try {
+    const ct = req.headers.get("content-type") || "";
+    let rawName = "documento.pdf";
+    let rawFolder = "";
+    let data: Uint8Array;
+
+    if (ct.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const fileField = form.get("file");
+      if (!(fileField instanceof File)) {
+        return Response.json({ error: "Campo 'file' obrigatório." }, { status: 400 });
+      }
+      rawName = fileField.name || rawName;
+      const folderField = form.get("folder");
+      if (typeof folderField === "string") rawFolder = folderField;
+      data = new Uint8Array(await fileField.arrayBuffer());
+    } else {
+      const hdrName = req.headers.get("x-filename");
+      if (hdrName) {
+        try { rawName = decodeURIComponent(hdrName); } catch { rawName = hdrName; }
+      }
+      const hdrFolder = req.headers.get("x-folder");
+      if (hdrFolder) {
+        try { rawFolder = decodeURIComponent(hdrFolder); } catch { rawFolder = hdrFolder; }
+      }
+      data = new Uint8Array(await req.arrayBuffer());
+    }
+
+    if (data.byteLength < 5) {
+      return Response.json({ error: "Arquivo vazio ou inválido." }, { status: 400 });
+    }
+    const header = new TextDecoder().decode(data.subarray(0, 5));
+    if (header !== "%PDF-") {
+      return Response.json({ error: "O arquivo enviado não é um PDF válido." }, { status: 400 });
+    }
+
+    const folder = sanitizeFolder(rawFolder);
+    const filename = sanitizeFilename(rawName);
+    const targetDir = folder ? path.join(PDF_ROOT, folder) : PDF_ROOT;
+    mkdirSync(targetDir, { recursive: true });
+
+    const { fullPath, finalName } = pickUniquePath(targetDir, filename);
+    const tmpPath = `${fullPath}.tmp-${process.pid}-${Date.now()}`;
+    await Bun.write(tmpPath, data);
+    renameSync(tmpPath, fullPath);
+
+    const info = await stat(fullPath);
+    const rel = folder ? `${folder}/${finalName}` : finalName;
+    const doc: PdfDocEntry = {
+      id: rel,
+      name: finalName,
+      title: prettifyTitle(finalName),
+      folder,
+      sizeBytes: info.size,
+      modifiedAt: Math.round(info.mtimeMs),
+      url: encodeUrlPath(rel),
+    };
+
+    const catalog = await buildCatalog();
+    broadcastEvent("catalog", { action: "added", file: doc });
+    console.log(`[library] PDF adicionado: ${rel} (${data.byteLength} bytes)`);
+    return Response.json({ file: doc, catalog }, { status: 201 });
+  } catch (err) {
+    console.warn("[library] Erro no upload:", err);
+    return Response.json({ error: "Falha ao salvar PDF." }, { status: 500 });
+  }
+}
+
+async function handleDeletePdf(relParts: string[]): Promise<Response> {
+  const target = safeResolve(PDF_ROOT, relParts);
+  if (!target) return new Response("Forbidden", { status: 403 });
+  if (!existsSync(target)) {
+    return Response.json({ error: "PDF não encontrado." }, { status: 404 });
+  }
+  const relPosix = relParts.map((p) => decodeURIComponent(p)).join("/");
+  const docUrl = encodeUrlPath(relPosix);
+
+  rmSync(target, { force: true });
+  delete drawingsStore[docUrl];
+  scheduleSaveDrawings();
+
+  let stateChanged = false;
+  if (isPlainObject(appState.pages) && docUrl in appState.pages) {
+    delete (appState.pages as JsonObj)[docUrl];
+    stateChanged = true;
+  }
+  if (isPlainObject(appState.primaryDoc) && appState.primaryDoc.url === docUrl) {
+    appState.primaryDoc = null;
+    stateChanged = true;
+  }
+  if (isPlainObject(appState.secondaryDoc) && appState.secondaryDoc.url === docUrl) {
+    appState.secondaryDoc = null;
+    stateChanged = true;
+  }
+  if (stateChanged) {
+    appState.updatedAt = Date.now();
+    scheduleSaveState();
+    broadcastEvent("state", { state: appState, patch: { primaryDoc: appState.primaryDoc, secondaryDoc: appState.secondaryDoc }, clientId: "" });
+  }
+
+  broadcastEvent("catalog", { action: "deleted", url: docUrl });
+  console.log(`[library] PDF removido: ${relPosix}`);
+  return Response.json({ ok: true, url: docUrl });
+}
+
 const preferredHost = process.env.HOST?.trim() || "0.0.0.0";
 const preferredPort = Number(process.env.PORT || 3737);
 
@@ -501,13 +607,23 @@ function startServer(port: number) {
     port,
     hostname: preferredHost,
     idleTimeout: 0,
+    maxRequestBodySize: 256 * 1024 * 1024, // 256 MB PDF uploads
     async fetch(req) {
       const url = new URL(req.url);
       const pathname = url.pathname;
 
-      if (pathname === "/api/catalog") {
+      if (pathname === "/api/catalog" && req.method === "GET") {
         const catalog = await buildCatalog();
-        return Response.json(catalog);
+        return Response.json(catalog, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (pathname === "/api/pdfs" && req.method === "POST") {
+        return handleUploadPdf(req);
+      }
+
+      if (pathname.startsWith("/api/pdfs/") && req.method === "DELETE") {
+        const parts = pathname.slice("/api/pdfs/".length).split("/").filter(Boolean);
+        return handleDeletePdf(parts);
       }
 
       if (pathname === "/api/health") {
@@ -617,29 +733,6 @@ function startServer(port: number) {
         }
       }
 
-      if (pathname.startsWith("/api/study/")) {
-        const rawId = pathname.slice("/api/study/".length);
-        let groupId: string;
-        try {
-          groupId = decodeURIComponent(rawId);
-        } catch {
-          return new Response("Bad Request", { status: 400 });
-        }
-        const target = resolveAsset("/study", STUDY_DIR, [`${groupId}.md`]);
-        if (!target) {
-          return Response.json({ error: "Material de estudo não encontrado." }, { status: 404 });
-        }
-        const file = Bun.file(target);
-        if (!(await file.exists())) {
-          return Response.json({ error: "Material de estudo não encontrado." }, { status: 404 });
-        }
-        const markdown = await file.text();
-        return Response.json(
-          { id: groupId, markdown },
-          { headers: { "Cache-Control": "no-store" } }
-        );
-      }
-
       if (pathname.startsWith("/pdfs/")) {
         const parts = pathname.slice("/pdfs/".length).split("/").filter(Boolean);
         const target = safeResolve(PDF_ROOT, parts);
@@ -676,14 +769,14 @@ function startServer(port: number) {
 
 function installSelf() {
   if (isRunningFromBunCli()) {
-    console.error("Execute --install a partir do executável compilado (ex.: dist/pdf-concursos ou dist/pdf-concursos.exe).");
+    console.error("Execute --install a partir do executável compilado (ex.: dist/pdf-viewer ou dist/pdf-viewer.exe).");
     process.exit(1);
   }
 
   if (process.platform === "win32") {
     const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    const installDir = path.join(localAppData, "Programs", "pdf-concursos");
-    const targetExe = path.join(installDir, "pdf-concursos.exe");
+    const installDir = path.join(localAppData, "Programs", "pdf-viewer");
+    const targetExe = path.join(installDir, "pdf-viewer.exe");
 
     mkdirSync(installDir, { recursive: true });
     if (path.resolve(process.execPath).toLowerCase() !== path.resolve(targetExe).toLowerCase()) {
@@ -701,12 +794,12 @@ if (-not ($parts | Where-Object { $_.TrimEnd('\\') -ieq $dir.TrimEnd('\\') })) {
   $newPath = (($parts + $dir) -join ';')
   [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
 }
-$startMenu = Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\PDF Concursos.lnk'
+$startMenu = Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\PDF Viewer.lnk'
 $ws = New-Object -ComObject WScript.Shell
 $sc = $ws.CreateShortcut($startMenu)
 $sc.TargetPath = $exe
 $sc.WorkingDirectory = $dir
-$sc.Description = 'Visualizador WebGL2 de Provas de Concursos TI'
+$sc.Description = 'Leitor e Editor de PDF acelerado por WebGL2'
 $sc.Save()
 `;
 
@@ -720,15 +813,15 @@ $sc.Save()
     }
 
     console.log(`Instalado em: ${targetExe}`);
-    console.log("Atalho criado no Menu Iniciar: PDF Concursos");
+    console.log("Atalho criado no Menu Iniciar: PDF Viewer");
     console.log(`Diretório adicionado ao PATH do usuário: ${installDir}`);
     return;
   }
 
   const binDir = path.join(os.homedir(), ".local", "bin");
-  const targetBin = path.join(binDir, "pdf-concursos");
+  const targetBin = path.join(binDir, "pdf-viewer");
   const appsDir = path.join(os.homedir(), ".local", "share", "applications");
-  const desktopFile = path.join(appsDir, "pdf-concursos.desktop");
+  const desktopFile = path.join(appsDir, "pdf-viewer.desktop");
 
   mkdirSync(binDir, { recursive: true });
   if (path.resolve(process.execPath) !== path.resolve(targetBin)) {
@@ -745,12 +838,13 @@ $sc.Save()
     desktopFile,
     `[Desktop Entry]
 Type=Application
-Name=PDF Concursos
-Comment=Visualizador WebGL2 de Provas de Concursos TI
-Exec=${targetBin}
+Name=PDF Viewer
+Comment=Leitor e Editor de PDF acelerado por WebGL2
+Exec=${targetBin} %U
 Terminal=false
-Categories=Office;Education;Utility;
-Keywords=pdf;concursos;provas;ti;viewer;
+MimeType=application/pdf;
+Categories=Office;Viewer;Utility;
+Keywords=pdf;reader;editor;viewer;stylus;
 StartupNotify=false
 `
   );
@@ -763,14 +857,14 @@ const defaultOpen = typeof __DEFAULT_OPEN__ === "boolean" ? __DEFAULT_OPEN__ : f
 const shouldOpen = CLI.openFlag ?? defaultOpen;
 
 if (CLI.help) {
-  console.log(`Uso: pdf-concursos [--install] [--open | --no-open] [--serve] [--root <pasta>]
+  console.log(`Uso: pdf-viewer [--install] [--open | --no-open] [--serve] [--root <pasta>]
 Opções:
   --install        Instala o executável no sistema e cria atalho (Linux e Windows)
   --open           Abre o navegador automaticamente
   --no-open        Inicia apenas o servidor HTTP (alias: --serve)
-  --root <pasta>   Define a pasta raiz do acervo de PDFs
+  --root <pasta>   Define a pasta da biblioteca de PDFs
 Variáveis de ambiente:
-  PDF_ROOT         Diretório raiz do acervo de PDFs (padrão: ~/provas_concursos_ti)
+  PDF_ROOT         Diretório da biblioteca de PDFs (padrão: <pasta-do-app>/library)
   PDF_VIEWER_ROOT  Sobrescreve arquivos estáticos externos (opcional)
   STATE_DIR        Pasta de estado/desenhos (padrão: <pasta-do-app>/state)
   HOST             Endereço de bind do servidor (padrão: 0.0.0.0)
@@ -820,7 +914,7 @@ try {
 } catch {
   if (await isViewerAlreadyRunning(preferredPort)) {
     const url = `http://127.0.0.1:${preferredPort}`;
-    console.log(`GPU PDF Viewer já ativo em ${url}`);
+    console.log(`PDF Viewer já ativo em ${url}`);
     if (shouldOpen) {
       openBrowser(url);
     }
@@ -845,14 +939,15 @@ function getLanUrls(port: number): string[] {
 
 const actualPort = server.port ?? preferredPort;
 const serverUrl = `http://127.0.0.1:${actualPort}`;
-console.log(`GPU PDF Viewer ativo em ${serverUrl} (bind: ${preferredHost}:${actualPort})`);
+console.log(`PDF Viewer ativo em ${serverUrl} (bind: ${preferredHost}:${actualPort})`);
 if (preferredHost === "0.0.0.0" || preferredHost === "::") {
   const lanUrls = getLanUrls(actualPort);
   if (lanUrls.length > 0) {
     console.log(`Rede local (tablet): ${lanUrls.join(" | ")}`);
   }
 }
-console.log(`Acervo: ${PDF_ROOT}`);
+console.log(`Biblioteca: ${PDF_ROOT}`);
+console.log(`Estado: ${STATE_DIR}`);
 
 if (shouldOpen) {
   openBrowser(serverUrl);

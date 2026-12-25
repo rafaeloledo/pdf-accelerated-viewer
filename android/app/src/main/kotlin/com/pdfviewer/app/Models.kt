@@ -1,32 +1,24 @@
-package com.pdfconcursos.app
+package com.pdfviewer.app
 
 import android.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.round
 
-data class CatalogFile(
+data class PdfDoc(
+    val id: String,
     val name: String,
     val title: String,
-    val category: String,
+    val folder: String,
     val sizeBytes: Long,
+    val modifiedAt: Long,
     val url: String
-)
-
-data class CatalogGroup(
-    val id: String,
-    val order: Int,
-    val title: String,
-    val year: String,
-    val banca: String,
-    val hasStudyMaterial: Boolean,
-    val files: List<CatalogFile>
 )
 
 data class CatalogResponse(
     val totalFiles: Int,
     val totalBytes: Long,
-    val groups: List<CatalogGroup>
+    val files: List<PdfDoc>
 )
 
 data class StrokePoint(
@@ -159,41 +151,27 @@ fun parseHexColor(hex: String): Int {
     }
 }
 
+fun parsePdfDoc(obj: JSONObject): PdfDoc = PdfDoc(
+    id = obj.optString("id", obj.optString("name")),
+    name = obj.optString("name"),
+    title = obj.optString("title", obj.optString("name").removeSuffix(".pdf")),
+    folder = obj.optString("folder", ""),
+    sizeBytes = obj.optLong("sizeBytes", 0L),
+    modifiedAt = obj.optLong("modifiedAt", 0L),
+    url = obj.optString("url")
+)
+
 fun parseCatalogResponse(raw: String): CatalogResponse {
     val obj = JSONObject(raw)
-    val groupsArr = obj.optJSONArray("groups") ?: JSONArray()
-    val groups = ArrayList<CatalogGroup>(groupsArr.length())
-    for (i in 0 until groupsArr.length()) {
-        val g = groupsArr.optJSONObject(i) ?: continue
-        val filesArr = g.optJSONArray("files") ?: JSONArray()
-        val files = ArrayList<CatalogFile>(filesArr.length())
-        for (j in 0 until filesArr.length()) {
-            val f = filesArr.optJSONObject(j) ?: continue
-            files.add(
-                CatalogFile(
-                    name = f.optString("name"),
-                    title = f.optString("title"),
-                    category = f.optString("category", "outros"),
-                    sizeBytes = f.optLong("sizeBytes", 0L),
-                    url = f.optString("url")
-                )
-            )
-        }
-        groups.add(
-            CatalogGroup(
-                id = g.optString("id"),
-                order = g.optInt("order", 999),
-                title = g.optString("title"),
-                year = g.optString("year", "—"),
-                banca = g.optString("banca", ""),
-                hasStudyMaterial = g.optBoolean("hasStudyMaterial", false),
-                files = files
-            )
-        )
+    val filesArr = obj.optJSONArray("files") ?: JSONArray()
+    val files = ArrayList<PdfDoc>(filesArr.length())
+    for (i in 0 until filesArr.length()) {
+        val f = filesArr.optJSONObject(i) ?: continue
+        files.add(parsePdfDoc(f))
     }
     return CatalogResponse(
-        totalFiles = obj.optInt("totalFiles", 0),
+        totalFiles = obj.optInt("totalFiles", files.size),
         totalBytes = obj.optLong("totalBytes", 0L),
-        groups = groups
+        files = files
     )
 }

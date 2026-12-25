@@ -3,29 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Provas TI — Visualizador WebGL2 Acelerado por GPU</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <title>PDF Viewer — Leitor e Editor WebGL2</title>
+  <link rel="stylesheet" href="/styles.css?v=2" />
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Left Catalog Sidebar -->
+    <!-- Left Library Sidebar -->
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-header">
         <div class="brand">
-          <span class="brand-badge">GPU</span>
+          <span class="brand-badge">PDF</span>
           <div>
-            <h1>Acervo TI</h1>
-            <p id="catalog-stats" class="muted">Carregando acervo...</p>
+            <h1>PDF Viewer</h1>
+            <p id="catalog-stats" class="muted">Carregando biblioteca...</p>
           </div>
         </div>
         <div class="sidebar-header-actions">
-          <label class="btn-icon" title="Abrir PDF local do computador">
-            <input id="local-file-input" type="file" accept="application/pdf" hidden />
+          <label class="btn-icon" title="Adicionar PDF(s) à biblioteca">
+            <input id="local-file-input" type="file" accept="application/pdf" multiple hidden />
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 5v14M5 12h14" />
             </svg>
           </label>
-          <button id="btn-close-sidebar" class="btn-icon sidebar-close-btn" title="Fechar acervo" aria-label="Fechar acervo">&#10005;</button>
+          <button id="btn-close-sidebar" class="btn-icon sidebar-close-btn" title="Fechar biblioteca" aria-label="Fechar biblioteca">&#10005;</button>
         </div>
       </div>
 
@@ -34,14 +34,7 @@
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
           </svg>
-          <input id="catalog-search" type="search" placeholder="Filtrar concurso, banca, cargo..." />
-        </div>
-        <div class="filter-pills" id="category-pills">
-          <button class="pill active" data-cat="all">Todos</button>
-          <button class="pill" data-cat="prova">Provas</button>
-          <button class="pill" data-cat="gabarito">Gabaritos</button>
-          <button class="pill" data-cat="discursiva">Discursivas</button>
-          <button class="pill" data-cat="edital">Editais</button>
+          <input id="catalog-search" type="search" placeholder="Filtrar PDFs ou pastas..." />
         </div>
       </div>
 
@@ -54,21 +47,15 @@
       <!-- Top Toolbar -->
       <header class="toolbar">
         <div class="toolbar-group toolbar-primary">
-          <button id="btn-toggle-sidebar" class="btn-tool" title="Mostrar/Ocultar Acervo (B)">
+          <button id="btn-toggle-sidebar" class="btn-tool" title="Mostrar/Ocultar Biblioteca (B)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
             </svg>
           </button>
           <div class="doc-title-wrap">
-            <span id="active-doc-title" class="doc-title">Selecione um PDF no acervo</span>
+            <span id="active-doc-title" class="doc-title">Adicione ou selecione um PDF</span>
             <span id="active-doc-sub" class="doc-sub"></span>
           </div>
-          <button id="btn-open-gabarito" class="btn-accent hidden" title="Abrir gabarito correspondente lado a lado">
-            Gabarito ao Lado
-          </button>
-          <button id="btn-open-study" class="btn-study hidden" title="Abrir material de estudo desta prova">
-            Material de Estudo
-          </button>
         </div>
 
         <div class="toolbar-strip">
@@ -116,11 +103,6 @@
               </svg>
             </button>
           </div>
-
-          <div class="segmented" title="Modo de visualização GPU">
-            <button id="btn-layout-stream" class="seg-btn active" title="Fluxo Contínuo">Fluxo</button>
-            <button id="btn-layout-grid" class="seg-btn" title="Mosaico Panorâmico 2D (G)">Mosaico</button>
-          </div>
         </div>
 
         <div class="toolbar-group toolbar-actions">
@@ -142,7 +124,7 @@
             </svg>
           </button>
 
-          <button id="btn-split-toggle" class="btn-tool" title="Modo Dividido: Prova + Gabarito (S)">
+          <button id="btn-split-toggle" class="btn-tool" title="Modo Dividido (S)">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>
             </svg>
@@ -211,40 +193,28 @@
             </svg>
           </button>
         </div>
+
         <section id="pane-primary" class="pane active-pane" data-pane="primary">
           <div class="pane-badge" id="badge-primary">Principal</div>
           <div class="viewport-stage" id="stage-primary"></div>
+          <div id="empty-primary" class="empty-stage hidden">
+            <div class="empty-stage-card">
+              <h2>Nenhum PDF aberto</h2>
+              <p class="muted">Arraste e solte arquivos PDF aqui ou clique para adicionar à sua biblioteca sincronizada.</p>
+              <button id="btn-empty-upload" class="btn-upload-primary" type="button">Adicionar PDF</button>
+            </div>
+          </div>
           <div class="loading-bar hidden" id="loading-primary"><div class="loading-fill"></div></div>
         </section>
 
         <section id="pane-secondary" class="pane hidden" data-pane="secondary">
           <div class="pane-header-mini">
-            <span id="secondary-title" class="doc-sub">Painel Secundário (Gabarito / Edital)</span>
+            <span id="secondary-title" class="doc-sub">Painel Secundário</span>
             <button id="btn-close-secondary" class="btn-tool" title="Fechar painel dividido">&#10005;</button>
           </div>
           <div class="viewport-stage" id="stage-secondary"></div>
           <div class="loading-bar hidden" id="loading-secondary"><div class="loading-fill"></div></div>
         </section>
-
-        <aside id="study-panel" class="study-panel hidden" aria-label="Material de Estudo">
-          <div class="study-header">
-            <div class="study-header-info">
-              <span class="study-badge">Guia</span>
-              <span id="study-title" class="doc-title">Material de Estudo</span>
-              <span id="study-progress-label" class="study-progress-label">0/0</span>
-            </div>
-            <div class="study-header-actions">
-              <button id="btn-study-copy" class="btn-tool" title="Copiar Markdown do guia">Copiar</button>
-              <button id="btn-study-expand" class="btn-tool" title="Expandir/Reduzir painel de estudo">Expandir</button>
-              <button id="btn-study-close" class="btn-tool" title="Fechar material de estudo (Esc)">&#10005;</button>
-            </div>
-          </div>
-          <div class="study-progress-track">
-            <div id="study-progress-fill" class="study-progress-fill"></div>
-          </div>
-          <nav id="study-toc" class="study-toc"></nav>
-          <div id="study-content" class="study-content"></div>
-        </aside>
       </div>
 
       <!-- GPU Telemetry HUD -->
@@ -271,11 +241,11 @@
 
       <!-- Drop Overlay -->
       <div id="drop-overlay" class="drop-overlay hidden">
-        <div class="drop-box">Solte o PDF aqui para renderizar na GPU</div>
+        <div class="drop-box">Solte PDF(s) aqui para adicionar à biblioteca</div>
       </div>
     </main>
   </div>
 
-  <script type="module" src="/app.js?v=34"></script>
+  <script type="module" src="/app.js?v=36"></script>
 </body>
 </html>

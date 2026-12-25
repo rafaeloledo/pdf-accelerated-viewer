@@ -1,35 +1,28 @@
-# provas-gpu-viewer
+# pdf-viewer
 
-Visualizador de PDFs acelerado por WebGL2/GPU para Linux (Bun).
+Leitor e editor de PDF acelerado por WebGL2/GPU com anotações vetoriais, sincronização em tempo real (PC ↔ tablet) e app Android nativo.
 
-## Instalação
+## Biblioteca de PDFs
+
+O servidor armazena os PDFs enviados (botão **+**, arrastar e soltar, ou picker do app Android) na pasta `library/` dentro do diretório do app (configurável via `--root <pasta>` ou `PDF_ROOT`).
+
+## Execução
 
 ```bash
 bun install
+bun run start        # inicia servidor (0.0.0.0:3737) e abre no navegador
+bun run serve        # apenas servidor
 ```
 
-## Execução (Linux)
+## Build e instalação
 
 ```bash
-# Inicia o servidor e abre no navegador padrão via xdg-open
-bun run start
-
-# Ou usando o script executável:
-./iniciar-visualizador.sh
-
-# Apenas servidor (sem abrir o navegador)
-bun run serve
+bun run build:all    # gera dist/pdf-viewer e dist/pdf-viewer.exe
+bun run install:bin  # compila e instala no sistema com atalho
 ```
 
-Por padrão, o acervo é buscado em `~/provas_concursos_ti` (com fallback para `../provas_concursos_ti`). Para usar outro diretório ou porta:
-
-```bash
-PDF_ROOT=/caminho/para/pdfs PORT=3737 bun run start
-```
-
-## Verificação e formatação
+## Verificação
 
 ```bash
 bun run typecheck
-bun fmt
 ```

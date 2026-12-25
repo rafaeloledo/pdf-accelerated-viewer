@@ -5,6 +5,7 @@ node_modules
 out
 dist
 state
+library
 *.tgz
 
 # code coverage

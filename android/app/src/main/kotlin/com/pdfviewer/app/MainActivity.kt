@@ -1,21 +1,23 @@
-package com.pdfconcursos.app
+package com.pdfviewer.app
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -25,18 +27,25 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import org.json.JSONArray
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val PREFS_NAME = "pdf_concursos_prefs"
+        private const val PREFS_NAME = "pdf_viewer_prefs"
         private const val KEY_SERVER_URL = "server_url"
         private const val DEFAULT_LAN_URL = "http://192.168.0.16:3737"
         private const val DEFAULT_VPN_URL = "http://100.86.95.26:3737"
+        private const val KEY_DRAW_DOCK_NX = "draw_dock_nx"
+        private const val KEY_DRAW_DOCK_NY = "draw_dock_ny"
+        private const val KEY_SCROLL_DOCK_NX = "scroll_dock_nx"
+        private const val KEY_SCROLL_DOCK_NY = "scroll_dock_ny"
     }
 
     private lateinit var syncClient: SyncClient
@@ -49,40 +58,40 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageLabel: TextView
     private lateinit var zoomLabel: TextView
     private lateinit var syncDot: View
+    private lateinit var pdfFrame: FrameLayout
     private lateinit var drawDock: LinearLayout
-    private lateinit var studyPanel: LinearLayout
-    private lateinit var studyTitleView: TextView
-    private lateinit var studyWebView: WebView
+    private lateinit var scrollDock: LinearLayout
+    private lateinit var emptyOverlay: LinearLayout
+    private var drawDockNormX = 0f
+    private var drawDockNormY = 0.5f
+    private var scrollDockNormX = 1f
+    private var scrollDockNormY = 0.5f
     private lateinit var btnPenStyle: Button
     private lateinit var btnPenOnly: Button
     private lateinit var btnUndo: Button
     private lateinit var btnRedo: Button
     private lateinit var btnClear: Button
-    private lateinit var btnGabarito: Button
-    private lateinit var btnStudy: Button
+    private lateinit var btnZoomOut: Button
+    private lateinit var btnZoomIn: Button
     private lateinit var widthLabel: TextView
     private lateinit var widthSeek: SeekBar
     private val toolButtons = HashMap<String, Button>()
     private val swatchViews = ArrayList<Pair<String, View>>()
-    private val catButtons = HashMap<String, Button>()
 
     private var catalog: CatalogResponse? = null
-    private var selectedCategory = "all"
     private var searchQuery = ""
-    private var activeGroup: CatalogGroup? = null
-    private var activeFile: CatalogFile? = null
-    private var activeStudyGroup: CatalogGroup? = null
-    private var activeStudyMd: String = ""
-    private var activeStudyChecks = HashSet<Int>()
-    private val expandedGroups = HashSet<String>()
+    private var activeFile: PdfDoc? = null
     private var sidebarOpen = true
-    private var studyOpen = false
     private var isApplyingRemote = false
     private var serverState: JSONObject = JSONObject()
 
     private val paletteColors = listOf(
         "#000000", "#ef4444", "#38bdf8", "#22c55e", "#fde047", "#a855f7", "#f8fafc"
     )
+
+    private val pickPdfLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importPdfFromUri(uri)
+    }
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
@@ -126,6 +135,10 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val savedUrl = prefs.getString(KEY_SERVER_URL, DEFAULT_LAN_URL) ?: DEFAULT_LAN_URL
+        drawDockNormX = prefs.getFloat(KEY_DRAW_DOCK_NX, 0f).coerceIn(0f, 1f)
+        drawDockNormY = prefs.getFloat(KEY_DRAW_DOCK_NY, 0.5f).coerceIn(0f, 1f)
+        scrollDockNormX = prefs.getFloat(KEY_SCROLL_DOCK_NX, 1f).coerceIn(0f, 1f)
+        scrollDockNormY = prefs.getFloat(KEY_SCROLL_DOCK_NY, 0.5f).coerceIn(0f, 1f)
         syncClient = SyncClient(cacheDir, savedUrl)
 
         val root = LinearLayout(this).apply {
@@ -144,30 +157,31 @@ class MainActivity : AppCompatActivity() {
         }
         workspace.addView(buildToolbar(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
 
-        val stageRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        pdfFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-
-        val pdfFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
         pdfView = PdfStylusView(this).apply {
             listener = object : PdfStylusView.Listener {
                 override fun onPageChanged(page: Int, numPages: Int) {
                     pageLabel.text = "$page / $numPages"
                     val url = docUrl
-                    if (!isApplyingRemote && url != null) {
+                    if (!isApplyingRemote && url != null && !url.startsWith("local://")) {
                         pushPatch(JSONObject().put("pages", JSONObject().put(url, page)))
                     }
                 }
 
                 override fun onZoomChanged(zoom: Float) {
                     zoomLabel.text = "${(zoom * 100f).roundToInt()}%"
+                    val canZoomOut = zoom > pdfView.getMinZoom() + 0.001f
+                    btnZoomOut.isEnabled = canZoomOut
+                    btnZoomOut.alpha = if (canZoomOut) 1f else 0.35f
+                    val canZoomIn = zoom < pdfView.getMaxZoom() - 0.001f
+                    btnZoomIn.isEnabled = canZoomIn
+                    btnZoomIn.alpha = if (canZoomIn) 1f else 0.35f
                 }
 
                 override fun onStrokesChanged(docUrl: String, strokes: List<VectorStroke>) {
-                    if (!isApplyingRemote) {
+                    if (!isApplyingRemote && !docUrl.startsWith("local://")) {
                         syncClient.putDrawings(docUrl, strokes)
                     }
                 }
@@ -184,27 +198,158 @@ class MainActivity : AppCompatActivity() {
         }
         pdfFrame.addView(pdfView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
+        emptyOverlay = buildEmptyOverlay()
+        pdfFrame.addView(emptyOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
         drawDock = buildDrawDock()
         val dockLp = FrameLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            marginStart = dp(8)
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = dp(8)
+            topMargin = dp(8)
         }
         pdfFrame.addView(drawDock, dockLp)
-        stageRow.addView(pdfFrame)
 
-        // Study Guide side panel
-        studyPanel = buildStudyPanel()
-        studyPanel.visibility = View.GONE
-        stageRow.addView(studyPanel, LinearLayout.LayoutParams(dp(420), ViewGroup.LayoutParams.MATCH_PARENT))
+        scrollDock = buildScrollDock()
+        val scrollLp = FrameLayout.LayoutParams(dp(50), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = dp(8)
+            topMargin = dp(8)
+        }
+        pdfFrame.addView(scrollDock, scrollLp)
 
-        workspace.addView(stageRow)
+        pdfFrame.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            val wChanged = (right - left) != (oldRight - oldLeft)
+            val hChanged = (bottom - top) != (oldBottom - oldTop)
+            if (wChanged || hChanged) {
+                pdfFrame.post {
+                    applyDockPosition(drawDock, drawDockNormX, drawDockNormY)
+                    applyDockPosition(scrollDock, scrollDockNormX, scrollDockNormY)
+                }
+            }
+        }
+        pdfFrame.post {
+            applyDockPosition(drawDock, drawDockNormX, drawDockNormY)
+            applyDockPosition(scrollDock, scrollDockNormX, scrollDockNormY)
+        }
+
+        workspace.addView(pdfFrame)
         root.addView(workspace)
         setContentView(root)
 
         applyTool("pen", sync = false)
         syncDrawDockUi()
-        bootstrapFromServer()
+        enterFullscreen()
+
+        val incomingUri = extractIncomingPdfUri(intent)
+        bootstrapFromServer(openAfter = incomingUri)
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        extractIncomingPdfUri(intent)?.let { importPdfFromUri(it) }
+    }
+
+    private fun extractIncomingPdfUri(intent: Intent?): Uri? {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            return intent.data
+        }
+        return null
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        var name: String? = null
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0)
+            }
+        } catch (_: Exception) {
+        }
+        val clean = (name ?: uri.lastPathSegment ?: "documento.pdf").substringAfterLast('/')
+        return if (clean.lowercase().endsWith(".pdf")) clean else "$clean.pdf"
+    }
+
+    private fun launchPdfPicker() {
+        pickPdfLauncher.launch(arrayOf("application/pdf"))
+    }
+
+    private fun importPdfFromUri(uri: Uri) {
+        val fileName = resolveDisplayName(uri)
+        val bytes = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Erro ao ler PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (bytes == null || bytes.size < 5) {
+            Toast.makeText(this, "Arquivo PDF inválido ou vazio.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        catalogStats.text = "Enviando $fileName..."
+        syncClient.uploadPdf(fileName, bytes) { res ->
+            res.onSuccess { doc ->
+                refreshCatalog()
+                openPdf(doc, sync = true)
+                Toast.makeText(this, "Adicionado: ${doc.title}", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                // Fallback offline: open locally from app cache
+                val cached = syncClient.saveTempPdfToCache(fileName, bytes)
+                val localDoc = PdfDoc(
+                    id = "local://$fileName",
+                    name = fileName,
+                    title = fileName.removeSuffix(".pdf"),
+                    folder = "Local",
+                    sizeBytes = bytes.size.toLong(),
+                    modifiedAt = System.currentTimeMillis(),
+                    url = "local://$fileName"
+                )
+                activeFile = localDoc
+                docTitleView.text = localDoc.title
+                emptyOverlay.visibility = View.GONE
+                pdfView.loadPdfFile(cached, localDoc.url, 1)
+                Toast.makeText(this, "Offline — aberto localmente (${err.message})", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun enterFullscreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterFullscreen()
+    }
+
+    private fun buildEmptyOverlay(): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0C0F14"))
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            addView(TextView(this@MainActivity).apply {
+                text = "Nenhum PDF aberto"
+                setTextColor(Color.parseColor("#E7ECF5"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Adicione um PDF do tablet para ler, anotar e sincronizar com o computador."
+                setTextColor(Color.parseColor("#8B98AE"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(18))
+            })
+            addView(makeBtn("+ Adicionar PDF", 13.5f, 16).apply {
+                background = roundedBg(Color.argb(46, 56, 189, 248), Color.parseColor("#38BDF8"), 10)
+                setTextColor(Color.parseColor("#BAE6FD"))
+                setOnClickListener { launchPdfPicker() }
+            })
+        }
 
     private fun buildSidebar(): LinearLayout {
         val col = LinearLayout(this).apply {
@@ -222,7 +367,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         titleCol.addView(TextView(this).apply {
-            text = "Acervo TI"
+            text = "PDF Viewer"
             setTextColor(Color.parseColor("#E7ECF5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
@@ -234,14 +379,18 @@ class MainActivity : AppCompatActivity() {
         }
         titleCol.addView(catalogStats)
         hdr.addView(titleCol)
-        val closeBtn = makeBtn("✕", 12f, 8).apply {
+        hdr.addView(makeBtn("+", 15f, 10).apply {
+            setOnClickListener { launchPdfPicker() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(5)
+        })
+        hdr.addView(makeBtn("✕", 12f, 8).apply {
             setOnClickListener { setSidebarOpen(false, sync = true) }
-        }
-        hdr.addView(closeBtn)
+        })
         col.addView(hdr)
 
         searchInput = EditText(this).apply {
-            hint = "Filtrar concurso, banca..."
+            hint = "Filtrar PDFs ou pastas..."
             setHintTextColor(Color.parseColor("#8B98AE"))
             setTextColor(Color.parseColor("#E7ECF5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
@@ -261,33 +410,8 @@ class MainActivity : AppCompatActivity() {
             })
         }
         col.addView(searchInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(6)
-        })
-
-        val pillScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val pillRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val cats = listOf("all" to "Todos", "prova" to "Provas", "gabarito" to "Gabaritos", "discursiva" to "Disc.", "edital" to "Editais")
-        for ((key, lbl) in cats) {
-            val b = makeBtn(lbl, 11f, 8).apply {
-                setOnClickListener {
-                    selectedCategory = key
-                    updateCatPills()
-                    renderCatalog()
-                    if (!isApplyingRemote) {
-                        pushPatch(JSONObject().put("search", JSONObject().put("category", key)))
-                    }
-                }
-            }
-            catButtons[key] = b
-            pillRow.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = dp(4)
-            })
-        }
-        pillScroll.addView(pillRow)
-        col.addView(pillScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
         })
-        updateCatPills()
 
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -296,10 +420,6 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(catalogList)
         col.addView(scroll)
         return col
-    }
-
-    private fun updateCatPills() {
-        for ((k, b) in catButtons) setBtnActive(b, k == selectedCategory)
     }
 
     private fun buildToolbar(): View {
@@ -321,8 +441,13 @@ class MainActivity : AppCompatActivity() {
         })
         row.addView(gap(8))
 
+        row.addView(makeBtn("+ PDF", 11.5f, 9).apply {
+            setOnClickListener { launchPdfPicker() }
+        })
+        row.addView(gap(8))
+
         docTitleView = TextView(this).apply {
-            text = "PDF Concursos"
+            text = "PDF Viewer"
             setTextColor(Color.parseColor("#E7ECF5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -346,7 +471,8 @@ class MainActivity : AppCompatActivity() {
         row.addView(makeBtn("›", 15f, 8).apply { setOnClickListener { pdfView.scrollToPage(pdfView.currentPage + 1) } })
         row.addView(gap(10))
 
-        row.addView(makeBtn("−", 14f, 8).apply { setOnClickListener { pdfView.zoomBy(0.8f) } })
+        btnZoomOut = makeBtn("−", 14f, 8).apply { setOnClickListener { pdfView.zoomBy(0.8f) } }
+        row.addView(btnZoomOut)
         row.addView(gap(4))
         zoomLabel = TextView(this).apply {
             text = "100%"
@@ -357,7 +483,8 @@ class MainActivity : AppCompatActivity() {
         }
         row.addView(zoomLabel)
         row.addView(gap(4))
-        row.addView(makeBtn("+", 14f, 8).apply { setOnClickListener { pdfView.zoomBy(1.25f) } })
+        btnZoomIn = makeBtn("+", 14f, 8).apply { setOnClickListener { pdfView.zoomBy(1.25f) } }
+        row.addView(btnZoomIn)
         row.addView(gap(4))
         row.addView(makeBtn("Larg.", 11.5f, 8).apply { setOnClickListener { pdfView.fitWidth(true) } })
         row.addView(gap(10))
@@ -374,25 +501,7 @@ class MainActivity : AppCompatActivity() {
             row.addView(b)
             row.addView(gap(4))
         }
-        row.addView(gap(6))
-
-        btnGabarito = makeBtn("Gabarito", 11.5f, 9).apply {
-            visibility = View.GONE
-            setOnClickListener { openCompanionGabarito() }
-        }
-        row.addView(btnGabarito)
-        row.addView(gap(4))
-
-        btnStudy = makeBtn("Guia", 11.5f, 9).apply {
-            visibility = View.GONE
-            setOnClickListener {
-                val g = activeGroup ?: return@setOnClickListener
-                if (studyOpen && activeStudyGroup?.id == g.id) closeStudy(sync = true)
-                else openStudy(g, sync = true)
-            }
-        }
-        row.addView(btnStudy)
-        row.addView(gap(10))
+        row.addView(gap(8))
 
         syncDot = View(this).apply {
             background = roundedBg(Color.parseColor("#8B98AE"), 0, 10)
@@ -406,13 +515,155 @@ class MainActivity : AppCompatActivity() {
         return hsv
     }
 
+    private fun dockBg(dragging: Boolean): GradientDrawable =
+        roundedBg(
+            Color.argb(if (dragging) 244 else 232, 19, 24, 33),
+            Color.parseColor(if (dragging) "#38BDF8" else "#252E3F"),
+            12
+        )
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun makeDragHandle(dock: LinearLayout, isDrawDock: Boolean): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(3), 0, dp(7))
+            contentDescription = "Arrastar painel"
+        }
+        val pill = View(this).apply {
+            background = roundedBg(Color.parseColor("#52607A"), 0, 4)
+        }
+        wrap.addView(pill, LinearLayout.LayoutParams(dp(22), dp(4)))
+
+        var startRawX = 0f
+        var startRawY = 0f
+        var startLeft = 0
+        var startTop = 0
+
+        wrap.setOnTouchListener { _, ev ->
+            val lp = dock.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener false
+            val inset = dp(8)
+            val maxX = (pdfFrame.width - dock.width - inset).coerceAtLeast(inset)
+            val maxY = (pdfFrame.height - dock.height - inset).coerceAtLeast(inset)
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startRawX = ev.rawX
+                    startRawY = ev.rawY
+                    startLeft = lp.leftMargin
+                    startTop = lp.topMargin
+                    dock.parent?.requestDisallowInterceptTouchEvent(true)
+                    dock.background = dockBg(true)
+                    pill.background = roundedBg(Color.parseColor("#38BDF8"), 0, 4)
+                    dock.animate().scaleX(1.03f).scaleY(1.03f).setDuration(80).start()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val newLeft = (startLeft + (ev.rawX - startRawX)).roundToInt().coerceIn(inset, maxX)
+                    val newTop = (startTop + (ev.rawY - startRawY)).roundToInt().coerceIn(inset, maxY)
+                    if (newLeft != lp.leftMargin || newTop != lp.topMargin) {
+                        lp.leftMargin = newLeft
+                        lp.topMargin = newTop
+                        dock.layoutParams = lp
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dock.background = dockBg(false)
+                    pill.background = roundedBg(Color.parseColor("#52607A"), 0, 4)
+                    dock.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
+                    val rangeX = (maxX - inset).coerceAtLeast(0)
+                    val rangeY = (maxY - inset).coerceAtLeast(0)
+                    val nx = if (rangeX == 0) (if (isDrawDock) 0f else 1f) else (lp.leftMargin - inset).toFloat() / rangeX
+                    val ny = if (rangeY == 0) 0.5f else (lp.topMargin - inset).toFloat() / rangeY
+                    val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                    if (isDrawDock) {
+                        drawDockNormX = nx.coerceIn(0f, 1f)
+                        drawDockNormY = ny.coerceIn(0f, 1f)
+                        prefs.putFloat(KEY_DRAW_DOCK_NX, drawDockNormX).putFloat(KEY_DRAW_DOCK_NY, drawDockNormY).apply()
+                    } else {
+                        scrollDockNormX = nx.coerceIn(0f, 1f)
+                        scrollDockNormY = ny.coerceIn(0f, 1f)
+                        prefs.putFloat(KEY_SCROLL_DOCK_NX, scrollDockNormX).putFloat(KEY_SCROLL_DOCK_NY, scrollDockNormY).apply()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        return wrap
+    }
+
+    private fun applyDockPosition(dock: LinearLayout, normX: Float, normY: Float) {
+        if (!::pdfFrame.isInitialized || pdfFrame.width <= 0 || pdfFrame.height <= 0) return
+        if (dock.width <= 0 || dock.height <= 0) return
+        val lp = dock.layoutParams as? FrameLayout.LayoutParams ?: return
+        val inset = dp(8)
+        val maxX = (pdfFrame.width - dock.width - inset).coerceAtLeast(inset)
+        val maxY = (pdfFrame.height - dock.height - inset).coerceAtLeast(inset)
+        val rangeX = (maxX - inset).coerceAtLeast(0)
+        val rangeY = (maxY - inset).coerceAtLeast(0)
+        val targetLeft = if (rangeX == 0) inset else (inset + rangeX * normX.coerceIn(0f, 1f)).roundToInt()
+        val targetTop = if (rangeY == 0) inset else (inset + rangeY * normY.coerceIn(0f, 1f)).roundToInt()
+        if (lp.leftMargin != targetLeft || lp.topMargin != targetTop) {
+            lp.leftMargin = targetLeft
+            lp.topMargin = targetTop
+            dock.layoutParams = lp
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildScrollDock(): LinearLayout {
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = dockBg(false)
+            setPadding(dp(5), dp(6), dp(5), dp(6))
+        }
+        dock.addView(
+            makeDragHandle(dock, isDrawDock = false),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+
+        fun makeScrollArrow(symbol: String, dir: Int): Button {
+            val btn = makeBtn(symbol, 16f, 0).apply {
+                setPadding(0, 0, 0, 0)
+                gravity = Gravity.CENTER
+            }
+            btn.setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        setBtnActive(btn, true)
+                        pdfView.setContinuousScroll(dir)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        setBtnActive(btn, false)
+                        pdfView.setContinuousScroll(0)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            return btn
+        }
+
+        dock.addView(makeScrollArrow("▲", -1), LinearLayout.LayoutParams(dp(40), dp(48)))
+        dock.addView(makeScrollArrow("▼", 1), LinearLayout.LayoutParams(dp(40), dp(48)).apply { topMargin = dp(6) })
+        return dock
+    }
+
     private fun buildDrawDock(): LinearLayout {
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = roundedBg(Color.argb(232, 19, 24, 33), Color.parseColor("#252E3F"), 12)
-            setPadding(dp(5), dp(8), dp(5), dp(8))
+            background = dockBg(false)
+            setPadding(dp(5), dp(6), dp(5), dp(8))
         }
+        dock.addView(
+            makeDragHandle(dock, isDrawDock = true),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
 
         for (hex in paletteColors) {
             val v = View(this).apply {
@@ -484,51 +735,6 @@ class MainActivity : AppCompatActivity() {
         return dock
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun buildStudyPanel(): LinearLayout {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F141D"))
-        }
-        val hdr = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#131821"))
-            setPadding(dp(10), dp(7), dp(8), dp(7))
-        }
-        studyTitleView = TextView(this).apply {
-            text = "Material de Estudo"
-            setTextColor(Color.parseColor("#DDD6FE"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        hdr.addView(studyTitleView)
-        hdr.addView(makeBtn("✕", 12f, 8).apply { setOnClickListener { closeStudy(sync = true) } })
-        col.addView(hdr)
-
-        studyWebView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0F141D"))
-            settings.javaScriptEnabled = true
-            addJavascriptInterface(object {
-                @JavascriptInterface
-                fun onCheck(idx: Int, checked: Boolean) {
-                    runOnUiThread {
-                        val g = activeStudyGroup ?: return@runOnUiThread
-                        if (checked) activeStudyChecks.add(idx) else activeStudyChecks.remove(idx)
-                        val arr = JSONArray()
-                        for (n in activeStudyChecks) arr.put(n)
-                        pushPatch(JSONObject().put("study", JSONObject().put("checks", JSONObject().put(g.id, arr))))
-                    }
-                }
-            }, "AndroidBridge")
-        }
-        col.addView(studyWebView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        return col
-    }
-
     private fun syncDrawDockUi() {
         val prefs = pdfView.drawPrefs
         val isHl = pdfView.tool == "highlighter"
@@ -554,6 +760,9 @@ class MainActivity : AppCompatActivity() {
         for ((k, b) in toolButtons) setBtnActive(b, k == tool)
         val showDock = tool == "pen" || tool == "highlighter" || tool == "eraser"
         drawDock.visibility = if (showDock) View.VISIBLE else View.GONE
+        if (showDock) {
+            drawDock.post { applyDockPosition(drawDock, drawDockNormX, drawDockNormY) }
+        }
         syncDrawDockUi()
         if (sync && !isApplyingRemote) {
             pushPatch(JSONObject().put("view", JSONObject().put("tool", tool)))
@@ -584,27 +793,37 @@ class MainActivity : AppCompatActivity() {
         syncDot.background = roundedBg(Color.parseColor(if (connected) "#34D399" else "#FB7185"), 0, 10)
     }
 
-    private fun bootstrapFromServer() {
+    private fun refreshCatalog() {
+        syncClient.fetchCatalog { res ->
+            res.onSuccess { cat ->
+                catalog = cat
+                renderCatalog()
+            }
+        }
+    }
+
+    private fun bootstrapFromServer(openAfter: Uri? = null) {
         syncClient.fetchCatalog { catRes ->
             catRes.onSuccess { cat ->
                 catalog = cat
-                val guides = cat.groups.count { it.hasStudyMaterial }
-                catalogStats.text = "${cat.groups.size} concursos • ${cat.totalFiles} PDFs • $guides guias"
                 syncClient.fetchState { stRes ->
                     stRes.onSuccess { st ->
                         serverState = st
                         applySyncedState(st, null)
-                        if (activeFile == null) {
-                            cat.groups.firstOrNull()?.let { g ->
-                                val f = g.files.firstOrNull { it.category == "prova" && it.sizeBytes < 5_000_000 }
-                                    ?: g.files.firstOrNull { it.category == "prova" }
-                                    ?: g.files.firstOrNull()
-                                if (f != null) openPdf(g, f, sync = false)
-                            }
+                        if (openAfter != null) {
+                            importPdfFromUri(openAfter)
+                        } else if (activeFile == null && cat.files.isNotEmpty()) {
+                            openPdf(cat.files.first(), sync = false)
+                        } else {
+                            emptyOverlay.visibility = if (activeFile == null) View.VISIBLE else View.GONE
                         }
                     }.onFailure {
-                        cat.groups.firstOrNull()?.let { g ->
-                            g.files.firstOrNull { it.category == "prova" }?.let { openPdf(g, it, sync = false) }
+                        if (openAfter != null) {
+                            importPdfFromUri(openAfter)
+                        } else if (cat.files.isNotEmpty()) {
+                            openPdf(cat.files.first(), sync = false)
+                        } else {
+                            emptyOverlay.visibility = View.VISIBLE
                         }
                     }
                     renderCatalog()
@@ -612,6 +831,8 @@ class MainActivity : AppCompatActivity() {
             }.onFailure {
                 catalogStats.text = "Offline: ${syncClient.baseUrl}"
                 setSyncConnected(false)
+                renderCatalog()
+                if (openAfter != null) importPdfFromUri(openAfter)
             }
         }
 
@@ -619,6 +840,7 @@ class MainActivity : AppCompatActivity() {
             override fun onConnected(reconnected: Boolean) {
                 setSyncConnected(true)
                 if (reconnected) {
+                    refreshCatalog()
                     syncClient.fetchState { res ->
                         res.onSuccess {
                             serverState = it
@@ -626,8 +848,10 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     pdfView.docUrl?.let { url ->
-                        syncClient.fetchDrawings(url) { res ->
-                            res.onSuccess { pdfView.replaceStrokes(it) }
+                        if (!url.startsWith("local://")) {
+                            syncClient.fetchDrawings(url) { res ->
+                                res.onSuccess { pdfView.replaceStrokes(it) }
+                            }
                         }
                     }
                 }
@@ -635,6 +859,16 @@ class MainActivity : AppCompatActivity() {
 
             override fun onDisconnected() {
                 setSyncConnected(false)
+            }
+
+            override fun onCatalogChanged(action: String, deletedUrl: String?) {
+                if (action == "deleted" && deletedUrl != null && activeFile?.url == deletedUrl) {
+                    activeFile = null
+                    docTitleView.text = "PDF Viewer"
+                    pageLabel.text = "1 / 0"
+                    emptyOverlay.visibility = View.VISIBLE
+                }
+                refreshCatalog()
             }
 
             override fun onRemoteState(state: JSONObject, patch: JSONObject?) {
@@ -680,10 +914,6 @@ class MainActivity : AppCompatActivity() {
                             searchQuery = q
                         }
                     }
-                    if (has("search", "category")) {
-                        selectedCategory = s.optString("category", "all")
-                        updateCatPills()
-                    }
                     renderCatalog()
                 }
             }
@@ -704,14 +934,16 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             if (has("primaryDoc")) {
-                state.optJSONObject("primaryDoc")?.let { pd ->
-                    val gid = pd.optString("groupId")
+                val pd = state.optJSONObject("primaryDoc")
+                if (pd != null) {
                     val url = pd.optString("url")
-                    val grp = catalog?.groups?.firstOrNull { it.id == gid }
-                    val file = grp?.files?.firstOrNull { it.url == url }
-                    if (grp != null && file != null && activeFile?.url != file.url) {
-                        openPdf(grp, file, sync = false)
+                    val doc = catalog?.files?.firstOrNull { it.url == url }
+                    if (doc != null && activeFile?.url != doc.url) {
+                        openPdf(doc, sync = false)
                     }
+                } else {
+                    activeFile = null
+                    emptyOverlay.visibility = View.VISIBLE
                 }
             }
             if (has("pages")) {
@@ -724,42 +956,15 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            if (has("study")) {
-                state.optJSONObject("study")?.let { st ->
-                    val open = st.optBoolean("open", false)
-                    val gid = st.optString("groupId", "")
-                    if (open && gid.isNotEmpty()) {
-                        val grp = catalog?.groups?.firstOrNull { it.id == gid }
-                        if (grp != null && grp.hasStudyMaterial) {
-                            if (!studyOpen || activeStudyGroup?.id != gid) {
-                                openStudy(grp, sync = false)
-                            }
-                        }
-                    } else if (has("study", "open") && !open) {
-                        closeStudy(sync = false)
-                    }
-                    if (has("study", "checks") && activeStudyGroup != null && activeStudyMd.isNotEmpty()) {
-                        val arr = st.optJSONObject("checks")?.optJSONArray(activeStudyGroup!!.id)
-                        if (arr != null) {
-                            activeStudyChecks.clear()
-                            for (i in 0 until arr.length()) activeStudyChecks.add(arr.optInt(i))
-                            renderStudyWebView()
-                        }
-                    }
-                }
-            }
         } finally {
             isApplyingRemote = false
         }
     }
 
-    private fun openPdf(group: CatalogGroup, file: CatalogFile, sync: Boolean) {
-        activeGroup = group
+    private fun openPdf(file: PdfDoc, sync: Boolean) {
         activeFile = file
-        expandedGroups.add(group.id)
-        docTitleView.text = "${group.title} — ${file.title}"
-        btnStudy.visibility = if (group.hasStudyMaterial) View.VISIBLE else View.GONE
-        btnGabarito.visibility = if (findCompanionGabarito(group, file) != null) View.VISIBLE else View.GONE
+        docTitleView.text = file.title
+        emptyOverlay.visibility = View.GONE
         renderCatalog()
 
         val targetPage = serverState.optJSONObject("pages")?.optInt(file.url, 1) ?: 1
@@ -779,156 +984,122 @@ class MainActivity : AppCompatActivity() {
 
         if (sync) {
             val docRef = JSONObject().apply {
-                put("groupId", group.id)
-                put("fileName", file.name)
+                put("id", file.id)
+                put("name", file.name)
+                put("title", file.title)
+                put("folder", file.folder)
+                put("sizeBytes", file.sizeBytes)
                 put("url", file.url)
             }
             pushPatch(JSONObject().put("primaryDoc", docRef))
         }
     }
 
-    private fun findCompanionGabarito(group: CatalogGroup, file: CatalogFile): CatalogFile? {
-        if (file.category == "gabarito") return null
-        val gabs = group.files.filter { it.category == "gabarito" }
-        if (gabs.isEmpty()) return null
-        val lower = file.name.lowercase()
-        return gabs.firstOrNull { lower.contains("manha") && it.name.lowercase().contains("manha") }
-            ?: gabs.firstOrNull { lower.contains("tarde") && it.name.lowercase().contains("tarde") }
-            ?: gabs.firstOrNull { lower.contains("basico") && it.name.lowercase().contains("basico") }
-            ?: gabs.firstOrNull()
-    }
-
-    private fun openCompanionGabarito() {
-        val g = activeGroup ?: return
-        val f = activeFile ?: return
-        val gab = findCompanionGabarito(g, f) ?: return
-        openPdf(g, gab, sync = true)
-    }
-
-    private fun openStudy(group: CatalogGroup, sync: Boolean) {
-        if (!group.hasStudyMaterial) return
-        activeStudyGroup = group
-        studyOpen = true
-        studyPanel.visibility = View.VISIBLE
-        studyTitleView.text = "${group.order}. ${group.title} (${group.banca} ${group.year})"
-        setBtnActive(btnStudy, true, "#A78BFA")
-
-        activeStudyChecks.clear()
-        val arr = serverState.optJSONObject("study")?.optJSONObject("checks")?.optJSONArray(group.id)
-        if (arr != null) for (i in 0 until arr.length()) activeStudyChecks.add(arr.optInt(i))
-
-        syncClient.fetchStudy(group.id) { res ->
-            res.onSuccess { md ->
-                activeStudyMd = md
-                renderStudyWebView()
+    private fun confirmDeletePdf(file: PdfDoc) {
+        AlertDialog.Builder(this)
+            .setTitle("Remover PDF")
+            .setMessage("Remover \"${file.title}\" da biblioteca e apagar suas anotações?")
+            .setPositiveButton("Remover") { _, _ ->
+                syncClient.deletePdf(file.id) { res ->
+                    res.onSuccess {
+                        if (activeFile?.url == file.url) {
+                            activeFile = null
+                            docTitleView.text = "PDF Viewer"
+                            pageLabel.text = "1 / 0"
+                            emptyOverlay.visibility = View.VISIBLE
+                        }
+                        refreshCatalog()
+                    }.onFailure { err ->
+                        Toast.makeText(this, "Falha ao remover: ${err.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
-        }
-        if (sync) {
-            pushPatch(JSONObject().put("study", JSONObject().put("open", true).put("groupId", group.id)))
-        }
-    }
-
-    private fun renderStudyWebView() {
-        val html = StudyHtml.render(activeStudyMd, activeStudyChecks)
-        studyWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-    }
-
-    private fun closeStudy(sync: Boolean) {
-        studyOpen = false
-        studyPanel.visibility = View.GONE
-        setBtnActive(btnStudy, false, "#A78BFA")
-        if (sync) {
-            pushPatch(JSONObject().put("study", JSONObject().put("open", false)))
-        }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun renderCatalog() {
         catalogList.removeAllViews()
-        val cat = catalog ?: return
-        val q = searchQuery.trim().lowercase()
-        for (group in cat.groups) {
-            val gText = "${group.title} ${group.banca} ${group.year}".lowercase()
-            val files = group.files.filter { f ->
-                val catOk = selectedCategory == "all" || f.category == selectedCategory
-                catOk && (q.isEmpty() || gText.contains(q) || f.title.lowercase().contains(q) || f.name.lowercase().contains(q))
-            }
-            if (files.isEmpty()) continue
+        val files = catalog?.files ?: emptyList()
+        catalogStats.text = if (files.isEmpty()) {
+            "Biblioteca vazia"
+        } else {
+            val kb = (catalog?.totalBytes ?: 0L) / 1024L
+            val sizeStr = if (kb >= 1024L) String.format("%.1f MB", kb / 1024.0) else "$kb KB"
+            "${files.size} PDF${if (files.size == 1) "" else "s"} • $sizeStr"
+        }
 
-            val card = LinearLayout(this).apply {
+        val q = searchQuery.trim().lowercase()
+        val matched = files.filter { f ->
+            q.isEmpty() || f.title.lowercase().contains(q) || f.name.lowercase().contains(q) || f.folder.lowercase().contains(q)
+        }
+
+        if (matched.isEmpty()) {
+            val emptyBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = roundedBg(Color.parseColor("#171D28"), Color.parseColor("#252E3F"), 8)
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(24), dp(12), dp(24))
+                addView(TextView(this@MainActivity).apply {
+                    text = if (files.isEmpty()) "Nenhum PDF na biblioteca." else "Nenhum resultado para \"$searchQuery\"."
+                    setTextColor(Color.parseColor("#8B98AE"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    gravity = Gravity.CENTER
+                })
+                if (files.isEmpty()) {
+                    addView(makeBtn("+ Adicionar PDF", 12f, 12).apply {
+                        background = roundedBg(Color.argb(40, 56, 189, 248), Color.parseColor("#38BDF8"), 8)
+                        setTextColor(Color.parseColor("#BAE6FD"))
+                        setOnClickListener { launchPdfPicker() }
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = dp(10)
+                    })
+                }
+            }
+            catalogList.addView(emptyBox)
+            return
+        }
+
+        for (f in matched) {
+            val active = activeFile?.url == f.url
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (active) roundedBg(Color.argb(40, 56, 189, 248), Color.parseColor("#38BDF8"), 8)
+                else roundedBg(Color.parseColor("#171D28"), Color.parseColor("#252E3F"), 8)
+                setPadding(dp(9), dp(7), dp(6), dp(7))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     bottomMargin = dp(6)
                 }
+                setOnClickListener { openPdf(f, sync = true) }
             }
-            val isExpanded = q.isNotEmpty() || selectedCategory != "all" || expandedGroups.contains(group.id) || group.order <= 2
-            val hdr = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(9), dp(7), dp(7), dp(7))
-            }
-            val info = LinearLayout(this).apply {
+            val meta = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            info.addView(TextView(this).apply {
-                text = "${group.order.toString().padStart(2, '0')}. ${group.title}"
-                setTextColor(Color.parseColor("#E7ECF5"))
+            meta.addView(TextView(this).apply {
+                text = f.title
+                setTextColor(if (active) Color.parseColor("#BAE6FD") else Color.parseColor("#E7ECF5"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 typeface = Typeface.DEFAULT_BOLD
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
             })
-            info.addView(TextView(this).apply {
-                text = "${group.banca} • ${group.year} • ${files.size} PDF(s)"
+            val sizeStr = if (f.sizeBytes >= 1024L * 1024L) {
+                String.format("%.1f MB", f.sizeBytes / (1024.0 * 1024.0))
+            } else {
+                "${(f.sizeBytes / 1024L).coerceAtLeast(1)} KB"
+            }
+            meta.addView(TextView(this).apply {
+                text = if (f.folder.isNotEmpty()) "${f.folder} • $sizeStr" else sizeStr
                 setTextColor(Color.parseColor("#8B98AE"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             })
-            hdr.addView(info)
-
-            if (group.hasStudyMaterial) {
-                val guiaBtn = makeBtn("Guia", 9.5f, 6).apply {
-                    background = roundedBg(Color.argb(40, 167, 139, 250), Color.parseColor("#A78BFA"), 5)
-                    setTextColor(Color.parseColor("#DDD6FE"))
-                    setOnClickListener { openStudy(group, sync = true) }
-                }
-                hdr.addView(guiaBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = dp(5)
-                })
-            }
-            val chev = TextView(this).apply {
-                text = if (isExpanded) "▾" else "▸"
+            row.addView(meta)
+            row.addView(makeBtn("✕", 11f, 7).apply {
                 setTextColor(Color.parseColor("#8B98AE"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            }
-            hdr.addView(chev)
-            card.addView(hdr)
-
-            val filesWrap = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = if (isExpanded) View.VISIBLE else View.GONE
-                setPadding(dp(5), 0, dp(5), dp(5))
-            }
-            hdr.setOnClickListener {
-                val nowOpen = filesWrap.visibility != View.VISIBLE
-                filesWrap.visibility = if (nowOpen) View.VISIBLE else View.GONE
-                chev.text = if (nowOpen) "▾" else "▸"
-                if (nowOpen) expandedGroups.add(group.id) else expandedGroups.remove(group.id)
-            }
-
-            for (f in files) {
-                val active = activeFile?.url == f.url
-                val row = TextView(this).apply {
-                    text = "${f.title}\n${f.category.uppercase()} • ${f.sizeBytes / 1024} KB"
-                    setTextColor(if (active) Color.parseColor("#BAE6FD") else Color.parseColor("#DCE3EF"))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                    background = if (active) roundedBg(Color.argb(40, 56, 189, 248), Color.parseColor("#38BDF8"), 6)
-                    else roundedBg(Color.TRANSPARENT, 0, 6)
-                    setPadding(dp(8), dp(6), dp(8), dp(6))
-                    setOnClickListener { openPdf(group, f, sync = true) }
-                }
-                filesWrap.addView(row)
-            }
-            card.addView(filesWrap)
-            catalogList.addView(card)
+                setOnClickListener { confirmDeletePdf(f) }
+            })
+            catalogList.addView(row)
         }
     }
 
@@ -958,7 +1129,7 @@ class MainActivity : AppCompatActivity() {
             addView(presets)
         }
         AlertDialog.Builder(this)
-            .setTitle("Servidor PDF Concursos")
+            .setTitle("Servidor PDF Viewer")
             .setView(box)
             .setPositiveButton("Conectar") { _, _ ->
                 val url = input.text.toString().trim().trimEnd('/')

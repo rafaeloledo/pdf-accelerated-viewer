@@ -1,4 +1,4 @@
-package com.pdfconcursos.app
+package com.pdfviewer.app
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -23,6 +23,7 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -55,9 +56,17 @@ class PdfStylusView(context: Context) : View(context) {
     companion object {
         private const val PAGE_GAP = 28f
         private const val MIN_ZOOM = 0.65f
-        private const val MAX_ZOOM = 8.0f
+        private const val TABLET_MIN_ZOOM = 3.0f
+        private const val MAX_ZOOM = 4.6f
         private const val PALM_GRACE_MS = 650L
     }
+
+    fun getMinZoom(): Float {
+        val swDp = resources.configuration.smallestScreenWidthDp
+        return if (swDp >= 600) TABLET_MIN_ZOOM else MIN_ZOOM
+    }
+
+    fun getMaxZoom(): Float = MAX_ZOOM
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val renderExecutor = Executors.newSingleThreadExecutor()
@@ -133,6 +142,71 @@ class PdfStylusView(context: Context) : View(context) {
     private var hoverY = 0f
     private var hoverErase = false
 
+    // Smooth button scrolling state
+    private var scrollDir = 0
+    private var scrollHoldStartMs = 0L
+    private var scrollLastFrameMs = 0L
+    private var scrollVelPxPerSec = 0f
+    private var scrollLoopRunning = false
+    private val scrollFrameRunnable = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            val dt = ((now - scrollLastFrameMs) / 1000f).coerceIn(0f, 0.05f)
+            scrollLastFrameMs = now
+            if (pages.isEmpty() || width <= 0 || height <= 0) {
+                stopSmoothScroll()
+                return
+            }
+            val density = resources.displayMetrics.density
+            if (scrollDir != 0) {
+                val holdSec = ((now - scrollHoldStartMs) / 1000f).coerceAtLeast(0f)
+                val ramp = (holdSec / 0.35f).coerceIn(0f, 1f)
+                val targetPxPerSec = (280f + 770f * ramp) * density * scrollDir
+                val accel = 1f - exp(-dt * 12f)
+                scrollVelPxPerSec += (targetPxPerSec - scrollVelPxPerSec) * accel
+            } else {
+                scrollVelPxPerSec *= exp(-dt * 14f)
+                if (abs(scrollVelPxPerSec) < 8f * density) {
+                    stopSmoothScroll()
+                    return
+                }
+            }
+            val prevY = camY
+            camY += (scrollVelPxPerSec * dt) / zoom
+            clampCamera()
+            updateCurrentPage()
+            invalidate()
+            if (scrollDir != 0 || abs(camY - prevY) > 0.01f) {
+                postOnAnimation(this)
+            } else {
+                stopSmoothScroll()
+            }
+        }
+    }
+
+    fun setContinuousScroll(dir: Int) {
+        val clamped = dir.coerceIn(-1, 1)
+        if (clamped == scrollDir) return
+        scrollDir = clamped
+        if (clamped != 0) {
+            scrollHoldStartMs = SystemClock.uptimeMillis()
+            if (!scrollLoopRunning) {
+                scrollLoopRunning = true
+                scrollLastFrameMs = scrollHoldStartMs
+                postOnAnimation(scrollFrameRunnable)
+            }
+        }
+    }
+
+    fun stopSmoothScroll() {
+        scrollDir = 0
+        scrollVelPxPerSec = 0f
+        if (scrollLoopRunning) {
+            scrollLoopRunning = false
+            removeCallbacks(scrollFrameRunnable)
+        }
+    }
+
     // Touch pan / pinch state
     private var touchLastX = 0f
     private var touchLastY = 0f
@@ -142,7 +216,7 @@ class PdfStylusView(context: Context) : View(context) {
             if (activeIsStylus) return false
             val factor = detector.scaleFactor
             if (factor <= 0f || factor.isNaN()) return false
-            val nextZ = (zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+            val nextZ = (zoom * factor).coerceIn(getMinZoom(), MAX_ZOOM)
             val focusX = detector.focusX
             val focusY = detector.focusY
             val wx = camX + (focusX - width / 2f) / zoom
@@ -223,6 +297,7 @@ class PdfStylusView(context: Context) : View(context) {
         activeStroke = null
         isErasing = false
         predictedPoints.clear()
+        stopSmoothScroll()
         emitUndoRedo()
 
         renderExecutor.execute {
@@ -259,7 +334,7 @@ class PdfStylusView(context: Context) : View(context) {
                     worldMinX = -maxW / 2f - PAGE_GAP
                     worldMaxX = maxW / 2f + PAGE_GAP
                     worldMaxY = curY
-                    fitWidth(false)
+                    fitWidth(true)
                     scrollToPage(targetPage.coerceIn(1, max(1, count)))
                     listener?.onPageChanged(currentPage, numPages)
                     invalidate()
@@ -290,7 +365,7 @@ class PdfStylusView(context: Context) : View(context) {
         if (pages.isEmpty() || width <= 0) return
         val p = pages.getOrNull(currentPage - 1) ?: pages.first()
         val pad = if (width < 800) 24f else 56f
-        zoom = ((width - pad) / p.w).coerceIn(MIN_ZOOM, 3.0f)
+        zoom = ((width - pad) / p.w).coerceIn(getMinZoom(), 4.5f)
         camX = 0f
         clampCamera()
         if (notify) listener?.onZoomChanged(zoom)
@@ -298,7 +373,7 @@ class PdfStylusView(context: Context) : View(context) {
     }
 
     fun zoomBy(factor: Float) {
-        zoom = (zoom * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        zoom = (zoom * factor).coerceIn(getMinZoom(), MAX_ZOOM)
         clampCamera()
         listener?.onZoomChanged(zoom)
         invalidate()
@@ -306,6 +381,7 @@ class PdfStylusView(context: Context) : View(context) {
 
     fun scrollToPage(pageNum: Int) {
         if (pages.isEmpty()) return
+        stopSmoothScroll()
         val clamped = pageNum.coerceIn(1, pages.size)
         val p = pages[clamped - 1]
         val halfH = if (height > 0) (height / 2f) / zoom else 300f
@@ -794,6 +870,11 @@ class PdfStylusView(context: Context) : View(context) {
         if (oldw == 0 && w > 0 && pages.isNotEmpty()) {
             fitWidth(true)
         } else {
+            val clampedZ = zoom.coerceIn(getMinZoom(), MAX_ZOOM)
+            if (clampedZ != zoom) {
+                zoom = clampedZ
+                listener?.onZoomChanged(zoom)
+            }
             clampCamera()
         }
     }
@@ -935,6 +1016,7 @@ class PdfStylusView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        stopSmoothScroll()
         renderExecutor.execute {
             try { renderer?.close(); pfd?.close() } catch (_: Exception) {}
         }

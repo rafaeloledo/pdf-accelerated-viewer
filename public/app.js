@@ -1,5 +1,4 @@
 import { GpuPdfViewport } from "/gpu-pdf-viewport.js?v=32";
-import { renderStudyMarkdown } from "/study-renderer.js?v=1";
 
 const $ = (id) => document.getElementById(id);
 
@@ -9,17 +8,16 @@ const els = {
   btnCloseSidebar: $("btn-close-sidebar"),
   catalogStats: $("catalog-stats"),
   catalogSearch: $("catalog-search"),
-  categoryPills: $("category-pills"),
   catalogList: $("catalog-list"),
   localFileInput: $("local-file-input"),
+  btnEmptyUpload: $("btn-empty-upload"),
+  emptyPrimary: $("empty-primary"),
 
   toolbar: document.querySelector(".toolbar"),
   btnToggleSidebar: $("btn-toggle-sidebar"),
   btnToggleOptions: $("btn-toggle-options"),
   activeDocTitle: $("active-doc-title"),
   activeDocSub: $("active-doc-sub"),
-  btnOpenGabarito: $("btn-open-gabarito"),
-  btnOpenStudy: $("btn-open-study"),
 
   btnPrevPage: $("btn-prev-page"),
   inputPage: $("input-page"),
@@ -36,8 +34,6 @@ const els = {
   btnToolPen: $("btn-tool-pen"),
   btnToolHighlighter: $("btn-tool-highlighter"),
   btnToolEraser: $("btn-tool-eraser"),
-  btnLayoutStream: $("btn-layout-stream"),
-  btnLayoutGrid: $("btn-layout-grid"),
 
   drawDock: $("draw-dock"),
   drawSwatches: $("draw-swatches"),
@@ -68,15 +64,6 @@ const els = {
 
   panePrimary: $("pane-primary"),
   paneSecondary: $("pane-secondary"),
-  studyPanel: $("study-panel"),
-  studyTitle: $("study-title"),
-  studyProgressLabel: $("study-progress-label"),
-  studyProgressFill: $("study-progress-fill"),
-  studyToc: $("study-toc"),
-  studyContent: $("study-content"),
-  btnStudyCopy: $("btn-study-copy"),
-  btnStudyExpand: $("btn-study-expand"),
-  btnStudyClose: $("btn-study-close"),
   badgePrimary: $("badge-primary"),
   secondaryTitle: $("secondary-title"),
   btnCloseSecondary: $("btn-close-secondary"),
@@ -94,19 +81,12 @@ const els = {
   dropOverlay: $("drop-overlay"),
 };
 
-let catalogData = null;
-let selectedCategory = "all";
+let catalogData = { root: "", totalFiles: 0, totalBytes: 0, files: [] };
 let searchFilter = "";
 let activePane = "primary"; // "primary" | "secondary"
 let activeFiles = { primary: null, secondary: null };
-let activeGroups = { primary: null, secondary: null };
 let searchMatches = [];
 let searchIdx = 0;
-let activeStudyGroup = null;
-let activeStudyMarkdown = "";
-let activeStudyChecks = new Set();
-let activeStudyTotalChecks = 0;
-const studyCache = new Map();
 
 // Cross-device server-persisted state + SSE real-time sync
 const CLIENT_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -183,7 +163,6 @@ async function syncDrawingsFromServer(vp, docUrl) {
         isApplyingRemote = false;
       }
     } else if (localStrokes.length > 0) {
-      // One-time migration: push existing localStorage drawings to the server
       pushDrawings(docUrl, localStrokes);
     }
   } catch {}
@@ -191,105 +170,11 @@ async function syncDrawingsFromServer(vp, docUrl) {
 
 function findCatalogDoc(docRef) {
   if (!catalogData || !docRef) return null;
-  const group = catalogData.groups.find((g) => g.id === docRef.groupId) || null;
-  if (!group) return null;
-  const file =
-    group.files.find((f) => f.url === docRef.url || f.name === docRef.fileName) || null;
-  if (!file) return null;
-  return { group, file };
-}
-
-function loadStudyChecks(groupId) {
-  const fromServer = serverState?.study?.checks?.[groupId];
-  if (Array.isArray(fromServer)) {
-    return new Set(fromServer.filter((n) => typeof n === "number"));
-  }
-  try {
-    const raw = localStorage.getItem(`pdf-viewer-study-checks:${groupId}`);
-    if (!raw) return new Set();
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? new Set(arr.filter((n) => typeof n === "number")) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-function saveStudyChecks(groupId, set) {
-  const arr = [...set];
-  try {
-    localStorage.setItem(`pdf-viewer-study-checks:${groupId}`, JSON.stringify(arr));
-  } catch {}
-  pushState({ study: { checks: { [groupId]: arr } } });
-}
-
-function updateStudyProgress() {
-  const total = activeStudyTotalChecks;
-  const done = [...activeStudyChecks].filter((n) => n < total).length;
-  els.studyProgressLabel.textContent = total > 0 ? `${done}/${total} revisados` : "";
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  els.studyProgressFill.style.width = `${pct}%`;
-}
-
-function closeStudyPanel(sync = true) {
-  els.studyPanel.classList.add("hidden");
-  els.studyPanel.classList.remove("expanded");
-  els.btnStudyExpand.textContent = "Expandir";
-  els.btnOpenStudy.classList.remove("active");
-  if (sync) {
-    pushState({ study: { open: false, expanded: false } });
-  }
-}
-
-async function openStudyMaterial(group, { sync = true, expanded = false } = {}) {
-  if (!group || !group.hasStudyMaterial) return;
-  activeStudyGroup = group;
-  els.studyPanel.classList.remove("hidden");
-  els.studyPanel.classList.toggle("expanded", Boolean(expanded));
-  els.btnStudyExpand.textContent = expanded ? "Lado a Lado" : "Expandir";
-  els.btnOpenStudy.classList.add("active");
-  if (sync) {
-    pushState({ study: { open: true, groupId: group.id, expanded: Boolean(expanded) } });
-  }
-  els.studyTitle.textContent = `${String(group.order).padStart(2, "0")}. ${group.title} (${group.banca} ${group.year})`;
-  els.studyToc.innerHTML = "";
-  els.studyContent.innerHTML = '<p class="muted">Carregando material de estudo...</p>';
-  els.studyProgressLabel.textContent = "";
-  els.studyProgressFill.style.width = "0%";
-
-  let md = studyCache.get(group.id);
-  if (md === undefined) {
-    try {
-      const res = await fetch(`/api/study/${encodeURIComponent(group.id)}`);
-      if (!res.ok) throw new Error("not found");
-      const data = await res.json();
-      md = data.markdown || "";
-      studyCache.set(group.id, md);
-    } catch {
-      els.studyContent.innerHTML = '<p class="muted">Não foi possível carregar o material de estudo deste concurso.</p>';
-      return;
-    }
-  }
-
-  activeStudyMarkdown = md;
-  activeStudyChecks = loadStudyChecks(group.id);
-  const { html, toc, totalChecks } = renderStudyMarkdown(md, activeStudyChecks);
-  activeStudyTotalChecks = totalChecks;
-  els.studyContent.innerHTML = html;
-  els.studyContent.scrollTop = 0;
-
-  const tocFrag = document.createDocumentFragment();
-  for (const item of toc) {
-    const btn = document.createElement("button");
-    btn.className = "study-toc-pill";
-    btn.textContent = item.title;
-    btn.addEventListener("click", () => {
-      const target = document.getElementById(item.id);
-      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    tocFrag.appendChild(btn);
-  }
-  els.studyToc.appendChild(tocFrag);
-  updateStudyProgress();
+  return (
+    catalogData.files.find(
+      (f) => f.url === docRef.url || (docRef.id && f.id === docRef.id)
+    ) || null
+  );
 }
 
 const drawerMq = window.matchMedia("(max-width: 1024px)");
@@ -317,8 +202,16 @@ drawerMq.addEventListener("change", () => {
 });
 
 function formatBytes(bytes) {
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function createViewport(paneName, stageEl, loadingEl) {
@@ -420,10 +313,6 @@ function syncToolbarFromState(state) {
     const mode = state.layoutMode ?? vp.layoutMode;
     els.btnZoomOut.disabled = mode !== "grid" && state.zoom <= vp.getMinZoom() + 0.001;
   }
-  if (state.layoutMode !== undefined) {
-    els.btnLayoutStream.classList.toggle("active", state.layoutMode === "stream");
-    els.btnLayoutGrid.classList.toggle("active", state.layoutMode === "grid");
-  }
   if (state.tool !== undefined) {
     els.btnToolSelect.classList.toggle("active", state.tool === "select");
     els.btnToolPan.classList.toggle("active", state.tool === "pan");
@@ -468,61 +357,24 @@ function syncToolbarFromState(state) {
   }
 }
 
-function findCompanionGabarito(group, file) {
-  if (!group || !file) return null;
-  if (file.category === "gabarito") return null;
-  const gabFiles = group.files.filter((f) => f.category === "gabarito");
-  if (gabFiles.length === 0) return null;
-
-  const lower = file.name.toLowerCase();
-  if (lower.includes("manha")) {
-    return gabFiles.find((f) => f.name.toLowerCase().includes("manha")) || gabFiles[0];
-  }
-  if (lower.includes("tarde")) {
-    return gabFiles.find((f) => f.name.toLowerCase().includes("tarde")) || gabFiles[0];
-  }
-  if (lower.includes("basico")) {
-    return gabFiles.find((f) => f.name.toLowerCase().includes("basico")) || gabFiles[0];
-  }
-  if (lower.includes("discursiva")) {
-    return gabFiles.find((f) => f.name.toLowerCase().includes("padrao") || f.name.toLowerCase().includes("espelho")) || gabFiles[0];
-  }
-  const cargoMatch = lower.match(/cargo\d+/);
-  if (cargoMatch) {
-    return gabFiles.find((f) => f.name.toLowerCase().includes(cargoMatch[0])) || gabFiles[0];
-  }
-  return gabFiles[0];
-}
-
 function updateHeaderDocInfo() {
   const file = activeFiles[activePane];
-  const group = activeGroups[activePane];
+  els.emptyPrimary?.classList.toggle("hidden", Boolean(activeFiles.primary));
   if (!file) {
-    els.activeDocTitle.textContent = "Selecione um PDF no acervo";
+    els.activeDocTitle.textContent = "Adicione ou selecione um PDF";
     els.activeDocSub.textContent = "";
-    els.btnOpenGabarito.classList.add("hidden");
+    els.badgePrimary.textContent = "Principal";
     return;
   }
 
   els.activeDocTitle.textContent = file.title;
-  els.activeDocSub.textContent = group
-    ? `${group.title} • ${group.banca} ${group.year} • ${formatBytes(file.sizeBytes)}`
+  els.activeDocSub.textContent = file.folder
+    ? `${file.folder} • ${formatBytes(file.sizeBytes)}`
     : formatBytes(file.sizeBytes);
 
   if (activePane === "primary") {
     els.badgePrimary.textContent = file.title;
   }
-
-  const companion = findCompanionGabarito(activeGroups.primary, activeFiles.primary);
-  els.btnOpenGabarito.classList.toggle("hidden", !companion);
-
-  const studyGroup = activeGroups[activePane] ?? activeGroups.primary;
-  const hasStudy = Boolean(studyGroup?.hasStudyMaterial);
-  els.btnOpenStudy.classList.toggle("hidden", !hasStudy);
-  els.btnOpenStudy.classList.toggle(
-    "active",
-    !els.studyPanel.classList.contains("hidden") && activeStudyGroup?.id === studyGroup?.id
-  );
 }
 
 function ensureSecondaryPane() {
@@ -544,23 +396,22 @@ function closeSecondaryPane(sync = true) {
   }
 }
 
-function openPdfInPane(pane, file, group = null, { sync = true } = {}) {
+function openPdfInPane(pane, file, { sync = true } = {}) {
   if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
     document.activeElement.blur();
   }
   if (pane === "secondary") ensureSecondaryPane();
   activeFiles[pane] = file;
-  activeGroups[pane] = group;
 
   const vp = pane === "secondary" ? secondaryVp : primaryVp;
   vp.loadPdf(file.url, file.title);
   if (pane === "secondary") {
-    els.secondaryTitle.textContent = group ? `${group.title} — ${file.title}` : file.title;
+    els.secondaryTitle.textContent = file.folder ? `${file.folder} — ${file.title}` : file.title;
   }
   setActivePane(pane, sync);
   renderCatalog();
-  if (sync && group && !file.url.startsWith("local://")) {
-    const docRef = { groupId: group.id, fileName: file.name, url: file.url };
+  if (sync && !file.url.startsWith("local://")) {
+    const docRef = { id: file.id, name: file.name, title: file.title, folder: file.folder, sizeBytes: file.sizeBytes, url: file.url };
     if (pane === "secondary") {
       pushState({ secondaryDoc: docRef, splitOpen: true });
     } else {
@@ -569,111 +420,122 @@ function openPdfInPane(pane, file, group = null, { sync = true } = {}) {
   }
 }
 
+function clearPaneIfMatches(docUrl) {
+  for (const pane of ["primary", "secondary"]) {
+    if (activeFiles[pane]?.url === docUrl) {
+      activeFiles[pane] = null;
+      if (pane === "primary") {
+        primaryVp.docUrl = null;
+        els.labelNumPages.textContent = "/ 0";
+        els.inputPage.value = "1";
+      } else {
+        closeSecondaryPane(false);
+      }
+    }
+  }
+  updateHeaderDocInfo();
+}
+
+async function deleteLibraryFile(file) {
+  if (!confirm(`Remover "${file.title}" da biblioteca e apagar suas anotações?`)) return;
+  const rel = file.id.split("/").map(encodeURIComponent).join("/");
+  try {
+    const res = await fetch(`/api/pdfs/${rel}`, { method: "DELETE" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error || "Não foi possível remover o PDF.");
+      return;
+    }
+    clearPaneIfMatches(file.url);
+    await refreshCatalog();
+  } catch {
+    alert("Erro de conexão ao remover o PDF.");
+  }
+}
+
 function renderCatalog() {
-  if (!catalogData) return;
+  const files = catalogData?.files || [];
+  els.catalogStats.textContent =
+    files.length === 0
+      ? "Biblioteca vazia"
+      : `${files.length} PDF${files.length === 1 ? "" : "s"} • ${formatBytes(catalogData.totalBytes || 0)}`;
+
   const q = searchFilter.trim().toLowerCase();
+  const matched = files.filter((f) => {
+    if (!q) return true;
+    return (
+      f.title.toLowerCase().includes(q) ||
+      f.name.toLowerCase().includes(q) ||
+      (f.folder && f.folder.toLowerCase().includes(q))
+    );
+  });
+
+  els.catalogList.innerHTML = "";
+  if (matched.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-library";
+    if (files.length === 0) {
+      empty.innerHTML = `
+        <p>Nenhum PDF na biblioteca ainda.</p>
+        <p class="muted">Arraste arquivos PDF para a janela ou use o botão abaixo.</p>
+        <button type="button" class="btn-upload-primary">Adicionar PDF</button>
+      `;
+      empty.querySelector("button").addEventListener("click", () => els.localFileInput.click());
+    } else {
+      empty.innerHTML = `<p class="muted">Nenhum PDF encontrado para "${escapeHtml(searchFilter)}".</p>`;
+    }
+    els.catalogList.appendChild(empty);
+    return;
+  }
+
   const frag = document.createDocumentFragment();
-
-  for (const group of catalogData.groups) {
-    const groupText = `${group.title} ${group.banca} ${group.year}`.toLowerCase();
-    const matchedFiles = group.files.filter((f) => {
-      const catOk = selectedCategory === "all" || f.category === selectedCategory;
-      if (!catOk) return false;
-      if (!q) return true;
-      return groupText.includes(q) || f.title.toLowerCase().includes(q) || f.name.toLowerCase().includes(q);
-    });
-
-    if (matchedFiles.length === 0) continue;
-
-    const card = document.createElement("div");
-    card.className = "group-card";
-
-    const isExpanded =
-      q.length > 0 ||
-      selectedCategory !== "all" ||
-      activeGroups.primary?.id === group.id ||
-      activeGroups.secondary?.id === group.id ||
-      group.order <= 3;
-
-    const header = document.createElement("div");
-    header.className = "group-header";
-    header.setAttribute("role", "button");
-    header.tabIndex = 0;
-    header.innerHTML = `
-      <div class="group-header-main">
-        <div class="group-title">${String(group.order).padStart(2, "0")}. ${group.title}</div>
-        <div class="group-meta">${group.banca} • ${group.year} • ${matchedFiles.length} PDF(s)</div>
+  for (const file of matched) {
+    const row = document.createElement("div");
+    const isActive =
+      activeFiles.primary?.url === file.url || activeFiles.secondary?.url === file.url;
+    row.className = `file-row${isActive ? " active" : ""}`;
+    row.innerHTML = `
+      <div class="file-main">
+        <div class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.title)}</div>
+        <div class="file-sub">
+          ${file.folder ? `<span class="folder-tag">${escapeHtml(file.folder)}</span>` : ""}
+          <span>${formatBytes(file.sizeBytes)}</span>
+        </div>
       </div>
-      <div class="group-header-actions">
-        ${group.hasStudyMaterial ? `<button type="button" class="btn-group-study" title="Abrir material de estudo">Guia</button>` : ""}
-        <span class="group-chevron muted">${isExpanded ? "▾" : "▸"}</span>
+      <div class="file-actions">
+        <button class="btn-split-file" title="Abrir no painel dividido">Lado</button>
+        <button class="btn-delete-file" title="Remover PDF da biblioteca" aria-label="Remover">&#10005;</button>
       </div>
     `;
 
-    const filesWrap = document.createElement("div");
-    filesWrap.className = `group-files${isExpanded ? "" : " hidden"}`;
-
-    const toggleGroup = () => {
-      const hidden = filesWrap.classList.toggle("hidden");
-      header.querySelector(".group-chevron").textContent = hidden ? "▸" : "▾";
-    };
-
-    header.addEventListener("click", (e) => {
-      if (e.target.closest(".btn-group-study")) return;
-      toggleGroup();
-    });
-    header.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        if (e.target.closest(".btn-group-study")) return;
-        e.preventDefault();
-        toggleGroup();
-      }
+    row.addEventListener("click", (e) => {
+      if (e.target.closest(".btn-split-file") || e.target.closest(".btn-delete-file")) return;
+      openPdfInPane(activePane, file);
     });
 
-    const studyBtn = header.querySelector(".btn-group-study");
-    if (studyBtn) {
-      studyBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openStudyMaterial(group);
-      });
-    }
+    row.querySelector(".btn-split-file").addEventListener("click", (e) => {
+      e.stopPropagation();
+      openPdfInPane("secondary", file);
+    });
 
-    for (const file of matchedFiles) {
-      const row = document.createElement("div");
-      const isActive =
-        activeFiles.primary?.url === file.url || activeFiles.secondary?.url === file.url;
-      row.className = `file-row${isActive ? " active" : ""}`;
-      row.innerHTML = `
-        <div class="file-main">
-          <div class="file-name" title="${file.name}">${file.title}</div>
-          <div class="file-sub">
-            <span class="cat-tag cat-${file.category}">${file.category}</span>
-            <span>${formatBytes(file.sizeBytes)}</span>
-          </div>
-        </div>
-        <button class="btn-split-file" title="Abrir no painel dividido">Lado</button>
-      `;
+    row.querySelector(".btn-delete-file").addEventListener("click", (e) => {
+      e.stopPropagation();
+      deleteLibraryFile(file);
+    });
 
-      row.addEventListener("click", (e) => {
-        if (e.target.closest(".btn-split-file")) return;
-        openPdfInPane(activePane, file, group);
-      });
-
-      row.querySelector(".btn-split-file").addEventListener("click", (e) => {
-        e.stopPropagation();
-        openPdfInPane("secondary", file, group);
-      });
-
-      filesWrap.appendChild(row);
-    }
-
-    card.appendChild(header);
-    card.appendChild(filesWrap);
-    frag.appendChild(card);
+    frag.appendChild(row);
   }
 
-  els.catalogList.innerHTML = "";
   els.catalogList.appendChild(frag);
+}
+
+async function refreshCatalog() {
+  try {
+    const res = await fetch("/api/catalog");
+    if (!res.ok) return;
+    catalogData = await res.json();
+    renderCatalog();
+  } catch {}
 }
 
 function applySyncedState(state, patch = null) {
@@ -696,16 +558,9 @@ function applySyncedState(state, patch = null) {
 
     if (has(["search"])) {
       const q = typeof state.search?.catalogQuery === "string" ? state.search.catalogQuery : "";
-      const cat = typeof state.search?.category === "string" ? state.search.category : "all";
       if (has(["search", "catalogQuery"]) && els.catalogSearch.value !== q) {
         els.catalogSearch.value = q;
         searchFilter = q;
-      }
-      if (has(["search", "category"])) {
-        selectedCategory = cat;
-        for (const p of els.categoryPills.querySelectorAll(".pill")) {
-          p.classList.toggle("active", p.dataset.cat === cat);
-        }
       }
       renderCatalog();
     }
@@ -742,10 +597,15 @@ function applySyncedState(state, patch = null) {
       }
     }
 
-    if (has(["primaryDoc"]) && state.primaryDoc) {
-      const resolved = findCatalogDoc(state.primaryDoc);
-      if (resolved && activeFiles.primary?.url !== resolved.file.url) {
-        openPdfInPane("primary", resolved.file, resolved.group, { sync: false });
+    if (has(["primaryDoc"])) {
+      if (state.primaryDoc) {
+        const resolved = findCatalogDoc(state.primaryDoc);
+        if (resolved && activeFiles.primary?.url !== resolved.url) {
+          openPdfInPane("primary", resolved, { sync: false });
+        }
+      } else {
+        activeFiles.primary = null;
+        updateHeaderDocInfo();
       }
     }
 
@@ -754,8 +614,8 @@ function applySyncedState(state, patch = null) {
         ensureSecondaryPane();
         if (state.secondaryDoc) {
           const resolved = findCatalogDoc(state.secondaryDoc);
-          if (resolved && activeFiles.secondary?.url !== resolved.file.url) {
-            openPdfInPane("secondary", resolved.file, resolved.group, { sync: false });
+          if (resolved && activeFiles.secondary?.url !== resolved.url) {
+            openPdfInPane("secondary", resolved, { sync: false });
           }
         }
       } else if (has(["splitOpen"])) {
@@ -776,36 +636,6 @@ function applySyncedState(state, patch = null) {
         }
       }
     }
-
-    if (has(["study"]) && state.study) {
-      if (state.study.open && state.study.groupId) {
-        const group = catalogData?.groups.find((g) => g.id === state.study.groupId);
-        if (group?.hasStudyMaterial) {
-          if (activeStudyGroup?.id !== group.id || els.studyPanel.classList.contains("hidden")) {
-            openStudyMaterial(group, { sync: false, expanded: Boolean(state.study.expanded) });
-          } else {
-            els.studyPanel.classList.toggle("expanded", Boolean(state.study.expanded));
-            els.btnStudyExpand.textContent = state.study.expanded ? "Lado a Lado" : "Expandir";
-          }
-        }
-      } else if (has(["study", "open"]) && !state.study.open) {
-        closeStudyPanel(false);
-      }
-
-      if (has(["study", "checks"]) && activeStudyGroup) {
-        const checksArr = state.study.checks?.[activeStudyGroup.id];
-        if (Array.isArray(checksArr)) {
-          activeStudyChecks = new Set(checksArr.filter((n) => typeof n === "number"));
-          for (const input of els.studyContent.querySelectorAll('input[type="checkbox"][data-check-idx]')) {
-            const idx = Number(input.dataset.checkIdx);
-            const checked = activeStudyChecks.has(idx);
-            input.checked = checked;
-            input.closest(".md-check-item")?.classList.toggle("checked", checked);
-          }
-          updateStudyProgress();
-        }
-      }
-    }
   } finally {
     isApplyingRemote = false;
   }
@@ -817,7 +647,7 @@ function connectSyncEvents() {
   let connectedOnce = false;
   es.addEventListener("connected", async () => {
     if (connectedOnce) {
-      // Catch up after server restart or tablet sleep/Wi-Fi reconnect
+      await refreshCatalog();
       try {
         const res = await fetch("/api/state");
         if (res.ok) {
@@ -831,6 +661,15 @@ function connectSyncEvents() {
       }
     }
     connectedOnce = true;
+  });
+  es.addEventListener("catalog", async (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data.action === "deleted" && data.url) {
+        clearPaneIfMatches(data.url);
+      }
+    } catch {}
+    await refreshCatalog();
   });
   es.addEventListener("state", (ev) => {
     try {
@@ -877,13 +716,9 @@ async function initCatalog() {
   catalogData = await catRes.json();
   serverState = stateRes && stateRes.ok ? await stateRes.json() : null;
 
-  const studyCount = catalogData.groups.filter((g) => g.hasStudyMaterial).length;
-  els.catalogStats.textContent = `${catalogData.groups.length} concursos • ${catalogData.totalFiles} PDFs (${formatBytes(catalogData.totalBytes)})${studyCount > 0 ? ` • ${studyCount} guias` : ""}`;
-
   if (serverState && serverState.updatedAt > 0) {
     applySyncedState(serverState, null);
   } else {
-    // First boot: initialize server with current local defaults/preferences
     setSidebarOpen(true, false);
     pushState({
       sidebarOpen: true,
@@ -900,15 +735,10 @@ async function initCatalog() {
 
   renderCatalog();
 
-  if (!activeFiles.primary) {
-    const firstGroup = catalogData.groups[0];
-    if (firstGroup) {
-      const preferred =
-        firstGroup.files.find((f) => f.category === "prova" && f.sizeBytes < 5_000_000) ||
-        firstGroup.files.find((f) => f.category === "prova") ||
-        firstGroup.files[0];
-      if (preferred) openPdfInPane("primary", preferred, firstGroup);
-    }
+  if (!activeFiles.primary && catalogData.files.length > 0) {
+    openPdfInPane("primary", catalogData.files[0]);
+  } else {
+    updateHeaderDocInfo();
   }
 
   connectSyncEvents();
@@ -937,6 +767,7 @@ els.btnToggleSidebar.addEventListener("click", () => {
 });
 els.btnCloseSidebar.addEventListener("click", () => setSidebarOpen(false));
 els.sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+els.btnEmptyUpload?.addEventListener("click", () => els.localFileInput.click());
 
 els.catalogSearch.addEventListener("input", (e) => {
   searchFilter = e.target.value;
@@ -944,70 +775,10 @@ els.catalogSearch.addEventListener("input", (e) => {
   pushState({ search: { catalogQuery: searchFilter } }, 180);
 });
 
-els.categoryPills.addEventListener("click", (e) => {
-  const btn = e.target.closest(".pill");
-  if (!btn) return;
-  selectedCategory = btn.dataset.cat;
-  for (const p of els.categoryPills.querySelectorAll(".pill")) {
-    p.classList.toggle("active", p === btn);
-  }
-  renderCatalog();
-  pushState({ search: { category: selectedCategory } });
-});
-
-els.btnOpenGabarito.addEventListener("click", () => {
-  const gab = findCompanionGabarito(activeGroups.primary, activeFiles.primary);
-  if (gab) openPdfInPane("secondary", gab, activeGroups.primary);
-});
-
-els.btnOpenStudy.addEventListener("click", () => {
-  const group = activeGroups[activePane] ?? activeGroups.primary;
-  if (!group?.hasStudyMaterial) return;
-  if (!els.studyPanel.classList.contains("hidden") && activeStudyGroup?.id === group.id) {
-    closeStudyPanel();
-  } else {
-    openStudyMaterial(group);
-  }
-});
-
-els.btnStudyClose.addEventListener("click", closeStudyPanel);
-
-els.btnStudyExpand.addEventListener("click", () => {
-  const expanded = els.studyPanel.classList.toggle("expanded");
-  els.btnStudyExpand.textContent = expanded ? "Lado a Lado" : "Expandir";
-  pushState({ study: { expanded } });
-});
-
-els.btnStudyCopy.addEventListener("click", async () => {
-  if (!activeStudyMarkdown) return;
-  try {
-    await navigator.clipboard.writeText(activeStudyMarkdown);
-    els.btnStudyCopy.textContent = "Copiado!";
-    setTimeout(() => {
-      els.btnStudyCopy.textContent = "Copiar";
-    }, 1500);
-  } catch {}
-});
-
-els.studyContent.addEventListener("change", (e) => {
-  const input = e.target.closest('input[type="checkbox"][data-check-idx]');
-  if (!input || !activeStudyGroup) return;
-  const idx = Number(input.dataset.checkIdx);
-  if (input.checked) activeStudyChecks.add(idx);
-  else activeStudyChecks.delete(idx);
-  input.closest(".md-check-item")?.classList.toggle("checked", input.checked);
-  saveStudyChecks(activeStudyGroup.id, activeStudyChecks);
-  updateStudyProgress();
-});
-
 els.btnSplitToggle.addEventListener("click", () => {
   if (els.paneSecondary.classList.contains("hidden")) {
     ensureSecondaryPane();
     pushState({ splitOpen: true });
-    const gab = findCompanionGabarito(activeGroups.primary, activeFiles.primary);
-    if (gab && !activeFiles.secondary) {
-      openPdfInPane("secondary", gab, activeGroups.primary);
-    }
   } else {
     closeSecondaryPane();
   }
@@ -1101,9 +872,6 @@ els.btnDrawClear.addEventListener("click", () => {
   vp.focus();
 });
 
-els.btnLayoutStream.addEventListener("click", () => getActiveVp().setLayoutMode("stream"));
-els.btnLayoutGrid.addEventListener("click", () => getActiveVp().setLayoutMode("grid"));
-
 els.selectShader.addEventListener("change", () => {
   const mode = parseInt(els.selectShader.value, 10);
   primaryVp.setShaderMode(mode);
@@ -1127,7 +895,7 @@ els.btnHudToggle.addEventListener("click", () => {
   pushState({ view: { hudOpen: !hidden } });
 });
 
-// Fullscreen (Native Fullscreen API + mobile fallback reading mode)
+// Fullscreen
 function getNativeFullscreenEl() {
   return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
@@ -1246,26 +1014,39 @@ els.pdfSearchInput.addEventListener("keydown", (e) => {
   }
 });
 
-// Local PDF File Picker + Drag & Drop
-async function loadLocalFile(file) {
-  if (!file || !file.name.toLowerCase().endsWith(".pdf")) return;
-  const buf = new Uint8Array(await file.arrayBuffer());
-  const localMeta = {
-    name: file.name,
-    title: file.name.replace(/\.pdf$/i, ""),
-    category: "outros",
-    sizeBytes: file.size,
-    url: `local://${file.name}`,
-  };
-  activeFiles[activePane] = localMeta;
-  activeGroups[activePane] = null;
-  getActiveVp().loadPdf(buf, file.name);
-  updateHeaderDocInfo();
+// Upload PDF(s) to persistent synced library
+async function uploadPdfFiles(fileList) {
+  const pdfs = [...fileList].filter((f) => f && f.name.toLowerCase().endsWith(".pdf"));
+  if (pdfs.length === 0) return;
+
+  let firstUploaded = null;
+  for (const file of pdfs) {
+    els.catalogStats.textContent = `Enviando ${file.name}...`;
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const res = await fetch("/api/pdfs", { method: "POST", body: form });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || `Falha ao enviar ${file.name}.`);
+        continue;
+      }
+      const data = await res.json();
+      if (data.catalog) catalogData = data.catalog;
+      if (!firstUploaded && data.file) firstUploaded = data.file;
+    } catch {
+      alert(`Erro de rede ao enviar ${file.name}.`);
+    }
+  }
+
+  renderCatalog();
+  if (firstUploaded) {
+    openPdfInPane(activePane, firstUploaded);
+  }
 }
 
 els.localFileInput.addEventListener("change", (e) => {
-  const file = e.target.files?.[0];
-  if (file) loadLocalFile(file);
+  if (e.target.files?.length) uploadPdfFiles(e.target.files);
   e.target.value = "";
 });
 
@@ -1283,8 +1064,7 @@ window.addEventListener("dragleave", (e) => {
 window.addEventListener("drop", (e) => {
   e.preventDefault();
   els.dropOverlay.classList.add("hidden");
-  const file = e.dataTransfer?.files?.[0];
-  if (file) loadLocalFile(file);
+  if (e.dataTransfer?.files?.length) uploadPdfFiles(e.dataTransfer.files);
 });
 
 // Global Keyboard Shortcuts + Vim-style HJKL smooth scrolling
@@ -1344,7 +1124,6 @@ function clearScrollKeys() {
 
 window.addEventListener("blur", clearScrollKeys);
 
-// Block native browser pinch/gesture/ctrl-wheel zoom so PDF zoom limits (min 65%) apply everywhere
 for (const evt of ["gesturestart", "gesturechange", "gestureend"]) {
   document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
 }
@@ -1444,9 +1223,7 @@ window.addEventListener("keydown", (e) => {
       vp.setTool("eraser");
       break;
     case "escape":
-      if (!els.studyPanel.classList.contains("hidden")) {
-        closeStudyPanel();
-      } else if (document.body.classList.contains("app-fullscreen")) {
+      if (document.body.classList.contains("app-fullscreen")) {
         document.body.classList.remove("app-fullscreen");
         syncFullscreenUi();
       } else if (els.searchBar.classList.contains("hidden") && vp.interactionTool !== "select") {

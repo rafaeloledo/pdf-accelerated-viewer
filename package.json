@@ -1,5 +1,5 @@
 {
-  "name": "provas-gpu-viewer",
+  "name": "pdf-viewer",
   "module": "index.ts",
   "type": "module",
   "private": true,

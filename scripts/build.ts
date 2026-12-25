@@ -5,7 +5,6 @@ const ROOT = path.resolve(import.meta.dir, "..");
 const DIST_DIR = path.join(ROOT, "dist");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PDFJS_DIR = path.join(ROOT, "node_modules", "pdfjs-dist");
-const STUDY_DIR = path.join(ROOT, "study-materials");
 
 interface AssetEntry {
   urlKey: string;
@@ -43,10 +42,6 @@ function collectAssets(): AssetEntry[] {
 
   for (const sub of ["cmaps", "standard_fonts", "iccs", "wasm"]) {
     collectDir(path.join(PDFJS_DIR, sub), `/vendor/pdfjs/${sub}`, assets);
-  }
-
-  if (existsSync(STUDY_DIR)) {
-    collectDir(STUDY_DIR, "/study", assets);
   }
   return assets;
 }
@@ -104,8 +99,8 @@ import "../index.ts";
 );
 
 try {
-  const linuxOut = path.join(DIST_DIR, "pdf-concursos");
-  const winOut = path.join(DIST_DIR, "pdf-concursos.exe");
+  const linuxOut = path.join(DIST_DIR, "pdf-viewer");
+  const winOut = path.join(DIST_DIR, "pdf-viewer.exe");
 
   if (targetArg === "linux" || targetArg === "all") {
     compileTarget("bun-linux-x64", linuxOut, entryModulePath);

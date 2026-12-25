@@ -1,8 +1,9 @@
-package com.pdfconcursos.app
+package com.pdfviewer.app
 
 import android.os.Handler
 import android.os.Looper
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -27,11 +28,12 @@ class SyncClient(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newCachedThreadPool()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val pdfMedia = "application/pdf".toMediaType()
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
     private val sseHttp = OkHttpClient.Builder()
@@ -45,6 +47,7 @@ class SyncClient(
     interface EventsListener {
         fun onConnected(reconnected: Boolean)
         fun onDisconnected()
+        fun onCatalogChanged(action: String, deletedUrl: String?)
         fun onRemoteState(state: JSONObject, patch: JSONObject?)
         fun onRemoteDrawings(docKey: String, strokes: List<VectorStroke>)
     }
@@ -63,6 +66,51 @@ class SyncClient(
                     val body = res.body?.string() ?: throw RuntimeException("Empty body")
                     val parsed = parseCatalogResponse(body)
                     mainHandler.post { cb(Result.success(parsed)) }
+                }
+            } catch (e: Exception) {
+                mainHandler.post { cb(Result.failure(e)) }
+            }
+        }
+    }
+
+    fun uploadPdf(fileName: String, bytes: ByteArray, cb: (Result<PdfDoc>) -> Unit) {
+        io.execute {
+            try {
+                val body = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("file", fileName, bytes.toRequestBody(pdfMedia))
+                    .build()
+                val req = Request.Builder()
+                    .url("${cleanBase()}/api/pdfs")
+                    .post(body)
+                    .build()
+                http.newCall(req).execute().use { res ->
+                    val raw = res.body?.string() ?: ""
+                    if (!res.isSuccessful) {
+                        val msg = try { JSONObject(raw).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                        throw RuntimeException(msg)
+                    }
+                    val obj = JSONObject(raw)
+                    val doc = parsePdfDoc(obj.getJSONObject("file"))
+                    mainHandler.post { cb(Result.success(doc)) }
+                }
+            } catch (e: Exception) {
+                mainHandler.post { cb(Result.failure(e)) }
+            }
+        }
+    }
+
+    fun deletePdf(docId: String, cb: (Result<Unit>) -> Unit) {
+        io.execute {
+            try {
+                val encodedPath = docId.split("/").joinToString("/") { encodeSegment(it) }
+                val req = Request.Builder()
+                    .url("${cleanBase()}/api/pdfs/$encodedPath")
+                    .delete()
+                    .build()
+                http.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) throw RuntimeException("HTTP ${res.code}")
+                    mainHandler.post { cb(Result.success(Unit)) }
                 }
             } catch (e: Exception) {
                 mainHandler.post { cb(Result.failure(e)) }
@@ -140,25 +188,6 @@ class SyncClient(
         }
     }
 
-    fun fetchStudy(groupId: String, cb: (Result<String>) -> Unit) {
-        io.execute {
-            try {
-                val req = Request.Builder()
-                    .url("${cleanBase()}/api/study/${encodeSegment(groupId)}")
-                    .get()
-                    .build()
-                http.newCall(req).execute().use { res ->
-                    if (!res.isSuccessful) throw RuntimeException("HTTP ${res.code}")
-                    val obj = JSONObject(res.body?.string() ?: "{}")
-                    val md = obj.optString("markdown", "")
-                    mainHandler.post { cb(Result.success(md)) }
-                }
-            } catch (e: Exception) {
-                mainHandler.post { cb(Result.failure(e)) }
-            }
-        }
-    }
-
     fun downloadPdfToCache(pdfUrl: String, cb: (Result<File>) -> Unit) {
         io.execute {
             try {
@@ -186,6 +215,16 @@ class SyncClient(
                 mainHandler.post { cb(Result.failure(e)) }
             }
         }
+    }
+
+    fun saveTempPdfToCache(fileName: String, bytes: ByteArray): File {
+        val dir = File(cacheDir, "local_pdfs").apply { mkdirs() }
+        val hash = MessageDigest.getInstance("SHA-1")
+            .digest(fileName.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val out = File(dir, "$hash.pdf")
+        out.writeBytes(bytes)
+        return out
     }
 
     fun startEvents(listener: EventsListener) {
@@ -260,6 +299,12 @@ class SyncClient(
                 "connected" -> {
                     val reconnected = markConnected()
                     mainHandler.post { listener.onConnected(reconnected) }
+                }
+                "catalog" -> {
+                    val obj = JSONObject(payloadStr)
+                    val action = obj.optString("action")
+                    val deletedUrl = if (obj.has("url")) obj.optString("url") else null
+                    mainHandler.post { listener.onCatalogChanged(action, deletedUrl) }
                 }
                 "state" -> {
                     val obj = JSONObject(payloadStr)
