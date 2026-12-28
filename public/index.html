@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PDF Viewer — Leitor e Editor WebGL2</title>
-  <link rel="stylesheet" href="/styles.css?v=2" />
+  <title>PDF Dispatcher — Leitor e Editor WebGL2</title>
+  <link rel="stylesheet" href="/styles.css?v=28" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -12,24 +12,43 @@
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-header">
         <div class="brand">
-          <span class="brand-badge">PDF</span>
           <div>
-            <h1>PDF Viewer</h1>
+            <h1>PDF Dispatcher</h1>
             <p id="catalog-stats" class="muted">Carregando biblioteca...</p>
           </div>
         </div>
         <div class="sidebar-header-actions">
+          <button id="btn-toggle-filter" class="btn-icon" type="button" title="Filtrar PDFs ou pastas" aria-label="Filtrar PDFs ou pastas" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+          </button>
           <label class="btn-icon" title="Adicionar PDF(s) à biblioteca">
             <input id="local-file-input" type="file" accept="application/pdf" multiple hidden />
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 5v14M5 12h14" />
             </svg>
           </label>
-          <button id="btn-close-sidebar" class="btn-icon sidebar-close-btn" title="Fechar biblioteca" aria-label="Fechar biblioteca">&#10005;</button>
         </div>
       </div>
 
-      <div class="sidebar-filters">
+      <div id="sidebar-cat-filters" class="sidebar-cat-filters" role="group" aria-label="Mostrar ou ocultar categorias de PDF">
+        <button type="button" class="cat-toggle-btn is-visible" data-cat="edital" aria-pressed="true" title="Mostrar/ocultar Editais">Edital</button>
+        <button type="button" class="cat-toggle-btn is-visible" data-cat="gabarito" aria-pressed="true" title="Mostrar/ocultar Gabaritos">Gabarito</button>
+        <button type="button" class="cat-toggle-btn is-visible" data-cat="objetiva" aria-pressed="true" title="Mostrar/ocultar Provas Objetivas">Objetiva</button>
+        <button type="button" class="cat-toggle-btn is-visible" data-cat="discursiva" aria-pressed="true" title="Mostrar/ocultar Provas Discursivas">Discursiva</button>
+      </div>
+
+      <div class="sidebar-facet-filters" aria-label="Filtrar por estado e ano">
+        <select id="filter-state" class="sidebar-select" aria-label="Filtrar por estado">
+          <option value="">Todos estados</option>
+        </select>
+        <select id="filter-year" class="sidebar-select" aria-label="Filtrar por ano">
+          <option value="">Todos anos</option>
+        </select>
+      </div>
+
+      <div id="sidebar-filters" class="sidebar-filters hidden">
         <div class="search-box">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
@@ -38,8 +57,20 @@
         </div>
       </div>
 
-      <div id="catalog-list" class="catalog-list"></div>
+      <div id="catalog-list" class="catalog-list" role="listbox" aria-label="Lista de PDFs" tabindex="0"></div>
     </aside>
+    <div
+      id="sidebar-resizer"
+      class="sidebar-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Redimensionar biblioteca"
+      aria-valuemin="240"
+      aria-valuemax="720"
+      aria-valuenow="320"
+      tabindex="0"
+      title="Arraste para redimensionar (duplo clique para restaurar)"
+    ></div>
     <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
 
     <!-- Main Workspace -->
@@ -47,92 +78,95 @@
       <!-- Top Toolbar -->
       <header class="toolbar">
         <div class="toolbar-group toolbar-primary">
-          <button id="btn-toggle-sidebar" class="btn-tool" title="Mostrar/Ocultar Biblioteca (B)">
+          <button id="btn-toggle-sidebar" class="btn-tool" title="Mostrar/Ocultar Biblioteca (B)" aria-label="Mostrar/Ocultar Biblioteca">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
             </svg>
           </button>
-          <div class="doc-title-wrap">
-            <span id="active-doc-title" class="doc-title">Adicione ou selecione um PDF</span>
-            <span id="active-doc-sub" class="doc-sub"></span>
+
+          <div class="divider toolbar-primary-divider"></div>
+
+          <div class="page-nav">
+            <button id="btn-prev-page" class="btn-tool" title="Página Anterior" aria-label="Página Anterior">&#8249;</button>
+            <input id="input-page" type="number" min="1" value="1" aria-label="Página atual" />
+            <span id="label-num-pages" class="muted">/ 0</span>
+            <button id="btn-next-page" class="btn-tool" title="Próxima Página" aria-label="Próxima Página">&#8250;</button>
           </div>
         </div>
 
         <div class="toolbar-strip">
           <div class="toolbar-group toolbar-controls">
-          <div class="page-nav">
-            <button id="btn-prev-page" class="btn-tool" title="Página Anterior">&#8249;</button>
-            <input id="input-page" type="number" min="1" value="1" />
-            <span id="label-num-pages" class="muted">/ 0</span>
-            <button id="btn-next-page" class="btn-tool" title="Próxima Página">&#8250;</button>
+            <button id="btn-zoom-out" class="btn-tool" title="Diminuir Zoom (-)" aria-label="Diminuir Zoom">&#8722;</button>
+            <span id="label-zoom" class="zoom-readout" title="Preencher largura da tela (0)">100%</span>
+            <button id="btn-zoom-in" class="btn-tool" title="Aumentar Zoom (+)" aria-label="Aumentar Zoom">+</button>
+
+            <div class="divider"></div>
+
+            <div class="segmented tool-segmented" title="Ferramenta de interação e desenho vetorial GPU">
+              <button id="btn-tool-select" class="seg-btn seg-icon active" title="Selecionar Texto (V)" aria-label="Selecionar Texto">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 4h6"/><path d="M9 20h6"/><path d="M12 4v16"/>
+                </svg>
+              </button>
+              <button id="btn-tool-pan" class="seg-btn seg-icon" title="Arrastar / Mover (M ou Espaço)" aria-label="Mover">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2v20"/><path d="M2 12h20"/><path d="m9 5 3-3 3 3"/><path d="m9 19 3 3 3-3"/><path d="m5 9-3 3 3 3"/><path d="m19 9 3 3-3 3"/>
+                </svg>
+              </button>
+              <button id="btn-tool-pen" class="seg-btn seg-icon" title="Caneta Vetorial GPU (D) • Shift = linha reta" aria-label="Caneta">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                </svg>
+              </button>
+              <button id="btn-tool-highlighter" class="seg-btn seg-icon" title="Marca-texto Vetorial GPU (A) • Shift = linha reta" aria-label="Marca-texto">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>
+                </svg>
+              </button>
+              <button id="btn-tool-eraser" class="seg-btn seg-icon" title="Borracha Vetorial (E)" aria-label="Borracha">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>
+                </svg>
+              </button>
+            </div>
           </div>
 
-          <div class="divider"></div>
+          <div class="toolbar-group toolbar-actions">
+            <button id="btn-shader-toggle" class="btn-tool btn-shader-toggle" type="button" aria-pressed="false" aria-label="Cor da página: Original" title="Cor da página: Original (clique para Sépia)">
+              <span class="shader-swatch" aria-hidden="true"></span>
+            </button>
 
-          <button id="btn-zoom-out" class="btn-tool" title="Diminuir Zoom (-)">&#8722;</button>
-          <span id="label-zoom" class="zoom-readout" title="Ajustar à largura (0)">100%</span>
-          <button id="btn-zoom-in" class="btn-tool" title="Aumentar Zoom (+)">+</button>
-          <button id="btn-fit-width" class="btn-tool" title="Ajustar à Largura (0)">Largura</button>
+            <button id="btn-search-toggle" class="btn-tool btn-search-toggle" type="button" title="Buscar no PDF (Ctrl+F)" aria-label="Buscar no PDF">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+            </button>
 
-          <div class="divider"></div>
+            <div id="search-bar" class="search-bar" role="search">
+              <svg class="search-bar-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
+              <input id="pdf-search-input" type="search" placeholder="Buscar no PDF..." aria-label="Buscar no documento ativo" />
+              <span id="pdf-search-status" class="search-bar-status muted">0/0</span>
+              <button id="btn-search-prev" class="btn-tool search-bar-step" type="button" title="Anterior">&#9650;</button>
+              <button id="btn-search-next" class="btn-tool search-bar-step" type="button" title="Próximo">&#9660;</button>
+              <button id="btn-search-close" class="btn-tool search-bar-close" type="button" title="Limpar/Fechar (Esc)">&#10005;</button>
+            </div>
 
-          <div class="segmented tool-segmented" title="Ferramenta de interação e desenho vetorial GPU">
-            <button id="btn-tool-select" class="seg-btn seg-icon active" title="Selecionar Texto (V)" aria-label="Selecionar Texto">
+            <button id="btn-answers-toggle" class="btn-tool btn-answers-toggle" title="Folha de Respostas / Gabarito (R)" aria-expanded="false">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 4h6"/><path d="M9 20h6"/><path d="M12 4v16"/>
+                <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
               </svg>
+              <span>Respostas</span>
             </button>
-            <button id="btn-tool-pan" class="seg-btn seg-icon" title="Arrastar / Mover (M ou Espaço)" aria-label="Mover">
+
+            <button id="btn-bi-toggle" class="btn-tool btn-bi-toggle" title="Painel BI de Desempenho (I)" aria-expanded="false">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2v20"/><path d="M2 12h20"/><path d="m9 5 3-3 3 3"/><path d="m9 19 3 3 3-3"/><path d="m5 9-3 3 3 3"/><path d="m19 9 3 3-3 3"/>
+                <path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/>
               </svg>
-            </button>
-            <button id="btn-tool-pen" class="seg-btn seg-icon" title="Caneta Vetorial GPU (D) • Shift = linha reta" aria-label="Caneta">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
-              </svg>
-            </button>
-            <button id="btn-tool-highlighter" class="seg-btn seg-icon" title="Marca-texto Vetorial GPU (A) • Shift = linha reta" aria-label="Marca-texto">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>
-              </svg>
-            </button>
-            <button id="btn-tool-eraser" class="seg-btn seg-icon" title="Borracha Vetorial (E)" aria-label="Borracha">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>
-              </svg>
+              <span>BI</span>
             </button>
           </div>
-        </div>
-
-        <div class="toolbar-group toolbar-actions">
-          <select id="select-shader" class="select-shader" title="Filtro de Shader em tempo real na GPU">
-            <option value="0">GPU: Original</option>
-            <option value="1">GPU: Noturno</option>
-            <option value="2">GPU: Sépia</option>
-            <option value="3">GPU: Alto Contraste</option>
-          </select>
-
-          <label class="sharpen-wrap" title="Nitidez Unsharp Mask no Fragment Shader">
-            <span>Nitidez</span>
-            <input id="input-sharpen" type="range" min="0" max="1" step="0.05" value="0.25" />
-          </label>
-
-          <button id="btn-search-toggle" class="btn-tool" title="Buscar no PDF (Ctrl+F)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-            </svg>
-          </button>
-
-          <button id="btn-split-toggle" class="btn-tool" title="Modo Dividido (S)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>
-            </svg>
-            <span>Dividir</span>
-          </button>
-
-          <button id="btn-hud-toggle" class="btn-tool" title="Telemetria WebGL2">HUD</button>
-        </div>
         </div>
 
         <button id="btn-toggle-options" class="btn-tool btn-options-toggle" title="Mostrar/Ocultar Opções" aria-expanded="false" aria-label="Opções">
@@ -152,19 +186,16 @@
         </button>
       </header>
 
-      <!-- In-document Search Popover -->
-      <div id="search-bar" class="search-bar hidden">
-        <input id="pdf-search-input" type="search" placeholder="Buscar no documento ativo (Enter)..." />
-        <span id="pdf-search-status" class="muted">0/0</span>
-        <button id="btn-search-prev" class="btn-tool" title="Anterior">&#9650;</button>
-        <button id="btn-search-next" class="btn-tool" title="Próximo">&#9660;</button>
-        <button id="btn-search-close" class="btn-tool" title="Fechar (Esc)">&#10005;</button>
-      </div>
-
       <!-- Dual / Single GPU Viewports -->
       <div id="viewport-grid" class="viewport-grid">
         <!-- Floating Vertical Vector Drawing Palette -->
-        <div id="draw-dock" class="draw-dock hidden">
+        <div id="draw-dock" class="draw-dock floating-dock hidden">
+          <button type="button" class="dock-drag-handle" title="Arraste para mover (duplo clique para restaurar)" aria-label="Mover paleta de cores">
+            <svg viewBox="0 0 24 12" width="18" height="9" fill="currentColor" aria-hidden="true">
+              <circle cx="6" cy="3" r="1.7"/><circle cx="12" cy="3" r="1.7"/><circle cx="18" cy="3" r="1.7"/>
+              <circle cx="6" cy="9" r="1.7"/><circle cx="12" cy="9" r="1.7"/><circle cx="18" cy="9" r="1.7"/>
+            </svg>
+          </button>
           <div class="swatch-group" id="draw-swatches">
             <button class="swatch" data-color="#ef4444" style="--sw:#ef4444" title="Vermelho"></button>
             <button class="swatch" data-color="#38bdf8" style="--sw:#38bdf8" title="Azul"></button>
@@ -177,25 +208,51 @@
           </div>
           <div class="divider"></div>
           <label class="draw-width-wrap" title="Espessura do traço vetorial">
-            <span>Traço</span>
             <input id="input-draw-width" type="range" min="1" max="32" step="0.5" value="2.0" />
             <span id="label-draw-width" class="mono">2.0</span>
           </label>
           <div class="divider"></div>
-          <button id="btn-pen-style" class="btn-tool btn-dock-chip active" title="Estilo da caneta: Tinteiro (pressão dinâmica) / Esferográfica (traço uniforme)">Tint.</button>
-          <button id="btn-pen-only" class="btn-tool btn-dock-chip active" title="Rejeição de palma: só a caneta desenha; dedos rolam/dão zoom">Palma</button>
+          <button id="btn-pen-style" class="btn-tool btn-dock-icon active" type="button" title="Estilo da caneta: Tinteiro (pressão dinâmica) / Esferográfica (traço uniforme)" aria-label="Estilo da caneta">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.586 7.586"/><circle cx="11" cy="11" r="2"/>
+            </svg>
+          </button>
+          <button id="btn-pen-only" class="btn-tool btn-dock-icon active" type="button" title="Rejeição de palma: só a caneta desenha; dedos rolam/dão zoom" aria-label="Rejeição de palma">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+            </svg>
+          </button>
           <div class="divider"></div>
           <button id="btn-draw-undo" class="btn-tool" title="Desfazer (Ctrl+Z)" disabled>&#8630;</button>
           <button id="btn-draw-redo" class="btn-tool" title="Refazer (Ctrl+Y)" disabled>&#8631;</button>
           <button id="btn-draw-clear" class="btn-tool" title="Limpar traços da página atual" aria-label="Limpar traços da página atual">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>
             </svg>
           </button>
         </div>
 
+        <!-- Floating Vertical Smooth Scroll Controls -->
+        <div id="scroll-dock" class="scroll-dock floating-dock" aria-label="Controles de rolagem">
+          <button type="button" class="dock-drag-handle" title="Arraste para mover (duplo clique para restaurar)" aria-label="Mover setas de rolagem">
+            <svg viewBox="0 0 24 12" width="18" height="9" fill="currentColor" aria-hidden="true">
+              <circle cx="6" cy="3" r="1.7"/><circle cx="12" cy="3" r="1.7"/><circle cx="18" cy="3" r="1.7"/>
+              <circle cx="6" cy="9" r="1.7"/><circle cx="12" cy="9" r="1.7"/><circle cx="18" cy="9" r="1.7"/>
+            </svg>
+          </button>
+          <button id="btn-scroll-up" type="button" class="btn-tool scroll-dock-btn" title="Rolar para cima (clique ou segure)" aria-label="Rolar para cima">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m18 15-6-6-6 6"/>
+            </svg>
+          </button>
+          <button id="btn-scroll-down" type="button" class="btn-tool scroll-dock-btn" title="Rolar para baixo (clique ou segure)" aria-label="Rolar para baixo">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </button>
+        </div>
+
         <section id="pane-primary" class="pane active-pane" data-pane="primary">
-          <div class="pane-badge" id="badge-primary">Principal</div>
           <div class="viewport-stage" id="stage-primary"></div>
           <div id="empty-primary" class="empty-stage hidden">
             <div class="empty-stage-card">
@@ -215,20 +272,101 @@
           <div class="viewport-stage" id="stage-secondary"></div>
           <div class="loading-bar hidden" id="loading-secondary"><div class="loading-fill"></div></div>
         </section>
-      </div>
 
-      <!-- GPU Telemetry HUD -->
-      <div id="gpu-hud" class="gpu-hud hidden">
-        <div class="hud-row">
-          <span class="hud-dot"></span>
-          <strong id="hud-fps">0 FPS</strong>
-          <span id="hud-frame-ms" class="muted">0.0 ms</span>
-          <span class="hud-sep">|</span>
-          <span id="hud-vram">0 MB VRAM</span>
-          <span class="hud-sep">|</span>
-          <span id="hud-renders">Fila: 0</span>
-        </div>
-        <div id="hud-gpu-name" class="hud-gpu">WebGL2</div>
+        <!-- Answer Sheet / Response Tracking Panel -->
+        <aside id="answer-panel" class="answer-panel hidden" aria-label="Folha de respostas">
+          <div class="answer-header">
+            <div class="answer-header-info">
+              <span class="answer-badge">Respostas</span>
+              <span id="answer-doc-label" class="doc-sub">Nenhum PDF ativo</span>
+            </div>
+          </div>
+
+          <div id="answer-empty" class="answer-empty muted">
+            Abra um PDF para registrar e corrigir respostas.
+          </div>
+
+          <div id="answer-body" class="answer-body hidden">
+            <div class="answer-config">
+              <label class="ans-field">
+                <span>Tipo</span>
+                <select id="answer-mode">
+                  <option value="abcde">A–E</option>
+                  <option value="abcd">A–D</option>
+                  <option value="ce">C / E</option>
+                </select>
+              </label>
+              <label class="ans-field ans-field-num">
+                <span>Início</span>
+                <input id="answer-start" type="number" min="1" max="1000" value="1" />
+              </label>
+              <label class="ans-field ans-field-num">
+                <span>Qtd</span>
+                <input id="answer-total" type="number" min="1" max="300" value="60" />
+              </label>
+              <label class="ans-field" title="Desconto por erro para nota líquida (ex.: Cebraspe = -1)">
+                <span>Erro</span>
+                <select id="answer-penalty">
+                  <option value="0">0</option>
+                  <option value="1">-1</option>
+                  <option value="0.5">-0,5</option>
+                  <option value="0.25">-0,25</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="answer-progress-track">
+              <div id="answer-progress-fill" class="answer-progress-fill"></div>
+            </div>
+
+            <div class="answer-scorebar">
+              <div class="score-main">
+                <span class="score-chip">Resp. <strong id="score-answered">0/60</strong></span>
+                <div id="score-stats" class="score-stats hidden">
+                  <span class="score-chip is-hit">✓ <strong id="score-hits">0</strong></span>
+                  <span class="score-chip is-miss">✕ <strong id="score-misses">0</strong></span>
+                  <span class="score-chip is-blank">○ <strong id="score-blank">0</strong></span>
+                  <span class="score-chip is-null hidden">Anul. <strong id="score-nullified">0</strong></span>
+                  <span class="score-chip is-pct"><strong id="score-pct">0%</strong></span>
+                  <span id="score-net-wrap" class="score-chip is-net hidden">Líq. <strong id="score-net">0</strong></span>
+                </div>
+              </div>
+              <div class="answer-toolbar-actions">
+                <button id="btn-answer-grade" type="button" class="btn-ans-action" disabled title="Mostrar/ocultar correção e gabarito">Corrigir</button>
+                <button id="btn-answer-key-toggle" type="button" class="btn-ans-action" title="Cadastrar ou colar gabarito oficial">Gabarito</button>
+                <button id="btn-answer-tags-toggle" type="button" class="btn-ans-action" title="Classificar faixas de questões por matéria">Matérias</button>
+                <button id="btn-answer-clear" type="button" class="btn-ans-action is-danger" title="Limpar respostas marcadas">Limpar</button>
+              </div>
+            </div>
+
+            <div id="answer-key-box" class="answer-key-box hidden">
+              <textarea id="answer-key-input" rows="3" placeholder="Cole o gabarito: ABCDE... ou CEBCE... ou 1-A 2-C 3-X (X = anulada)"></textarea>
+              <div class="answer-key-actions">
+                <button id="btn-answer-key-apply" type="button" class="btn-ans-action is-primary">Aplicar</button>
+                <button id="btn-answer-key-clear" type="button" class="btn-ans-action is-danger">Limpar gabarito</button>
+                <span id="answer-key-status" class="ans-key-status"></span>
+              </div>
+            </div>
+
+            <div id="answer-tags-box" class="answer-tags-box hidden">
+              <div class="ans-tag-form">
+                <input id="ans-tag-start" type="number" min="1" max="1000" placeholder="De" title="Questão inicial" />
+                <input id="ans-tag-end" type="number" min="1" max="1000" placeholder="Até" title="Questão final" />
+                <input id="ans-tag-subject" type="text" maxlength="60" placeholder="Matéria (ex.: Português)" />
+                <button id="btn-ans-tag-add" type="button" class="btn-ans-action is-primary">+</button>
+              </div>
+              <div id="ans-tags-list" class="ans-tags-list"></div>
+            </div>
+
+            <div id="answer-filter-bar" class="answer-filter-bar hidden">
+              <button type="button" class="pill active" data-filter="all">Todas</button>
+              <button type="button" class="pill" data-filter="wrong">Erros</button>
+              <button type="button" class="pill" data-filter="blank">Em branco</button>
+            </div>
+
+            <div id="answer-list" class="answer-list"></div>
+          </div>
+        </aside>
       </div>
 
       <!-- Floating Exit Fullscreen Button (for fallback fullscreen mode) -->
@@ -246,6 +384,210 @@
     </main>
   </div>
 
-  <script type="module" src="/app.js?v=36"></script>
+  <!-- BI Analytics Dashboard Modal -->
+  <div id="bi-modal" class="bi-modal hidden" role="dialog" aria-modal="true" aria-label="Painel BI de Desempenho">
+    <div class="bi-shell">
+      <header class="bi-header">
+        <div class="bi-header-left">
+          <span class="bi-logo">BI</span>
+          <div>
+            <h2>Painel de Desempenho</h2>
+            <p id="bi-subtitle" class="muted">Carregando...</p>
+          </div>
+        </div>
+        <div class="bi-header-actions">
+          <button id="btn-bi-clear-filters" type="button" class="btn-ans-action" disabled>
+            Limpar filtros <span id="bi-filter-count" class="bi-count-pill hidden">0</span>
+          </button>
+          <button id="btn-bi-export-csv" type="button" class="btn-ans-action">CSV</button>
+          <button id="btn-bi-export-json" type="button" class="btn-ans-action">JSON</button>
+          <button id="btn-bi-refresh" type="button" class="btn-tool" title="Atualizar dados">↻</button>
+          <button id="btn-bi-close" type="button" class="btn-tool btn-bi-toggle active" title="Fechar Painel BI (Esc / I)" aria-label="Fechar Painel BI">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/>
+            </svg>
+            <span>BI</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="bi-slicers">
+        <select id="bi-filter-banca" aria-label="Filtrar por banca"></select>
+        <select id="bi-filter-year" aria-label="Filtrar por ano"></select>
+        <select id="bi-filter-exam" aria-label="Filtrar por concurso"></select>
+        <select id="bi-filter-subject" aria-label="Filtrar por matéria"></select>
+        <select id="bi-filter-status" aria-label="Filtrar por status">
+          <option value="">Todos status</option>
+          <option value="hit">Acertos</option>
+          <option value="miss">Erros</option>
+          <option value="blank">Em branco</option>
+          <option value="nullified">Anuladas</option>
+          <option value="ungraded">Sem gabarito</option>
+        </select>
+        <select id="bi-filter-period" aria-label="Filtrar por período">
+          <option value="all">Todo período</option>
+          <option value="7">Últimos 7 dias</option>
+          <option value="30">Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option>
+        </select>
+        <select id="bi-filter-doc" aria-label="Filtrar por prova"></select>
+        <input id="bi-filter-search" type="search" placeholder="Buscar prova, concurso, matéria..." />
+      </div>
+
+      <div id="bi-active-chips" class="bi-active-chips hidden"></div>
+
+      <div class="bi-scroll">
+        <div id="bi-empty" class="bi-empty hidden">
+          <h3>Nenhuma resposta registrada ainda</h3>
+          <p class="muted">Abra uma prova, clique em <strong>Respostas</strong> (atalho <code>R</code>) e marque questões ou cole um gabarito para alimentar o painel.</p>
+        </div>
+
+        <div id="bi-content" class="bi-content">
+          <!-- KPI Row -->
+          <section class="bi-kpis">
+            <div class="bi-kpi-card" style="--kpi-accent:#38bdf8">
+              <span class="bi-kpi-label">Respondidas</span>
+              <strong id="bi-kpi-answered" class="bi-kpi-val">0</strong>
+              <span id="bi-kpi-answered-sub" class="bi-kpi-sub">—</span>
+            </div>
+            <div class="bi-kpi-card" style="--kpi-accent:#34d399">
+              <span class="bi-kpi-label">Acertos</span>
+              <strong id="bi-kpi-hits" class="bi-kpi-val" style="color:#6ee7b7">0</strong>
+              <span id="bi-kpi-hits-sub" class="bi-kpi-sub">—</span>
+            </div>
+            <div class="bi-kpi-card" style="--kpi-accent:#fb7185">
+              <span class="bi-kpi-label">Erros</span>
+              <strong id="bi-kpi-misses" class="bi-kpi-val" style="color:#fda4af">0</strong>
+              <span id="bi-kpi-misses-sub" class="bi-kpi-sub">—</span>
+            </div>
+            <div class="bi-kpi-card" style="--kpi-accent:#94a3b8">
+              <span class="bi-kpi-label">Em branco</span>
+              <strong id="bi-kpi-blank" class="bi-kpi-val">0</strong>
+              <span id="bi-kpi-blank-sub" class="bi-kpi-sub">—</span>
+            </div>
+            <div class="bi-kpi-card" style="--kpi-accent:#0ea5e9">
+              <span class="bi-kpi-label">Taxa de acerto</span>
+              <strong id="bi-kpi-pct" class="bi-kpi-val">—</strong>
+              <span id="bi-kpi-pct-sub" class="bi-kpi-sub">—</span>
+            </div>
+            <div class="bi-kpi-card" style="--kpi-accent:#a78bfa">
+              <span class="bi-kpi-label">Nota líquida</span>
+              <strong id="bi-kpi-net" class="bi-kpi-val" style="color:#ddd6fe">—</strong>
+              <span id="bi-kpi-net-sub" class="bi-kpi-sub">—</span>
+            </div>
+          </section>
+
+          <!-- Charts Grid -->
+          <section class="bi-grid">
+            <div class="bi-card bi-span-2">
+              <div class="bi-card-header">
+                <div>
+                  <h3>Evolução Temporal</h3>
+                  <span class="muted bi-card-hint">Barras: volume / acertos • Linha: % de acerto</span>
+                </div>
+                <div id="bi-timeline-gran" class="segmented">
+                  <button type="button" class="seg-btn active" data-val="day">Dia</button>
+                  <button type="button" class="seg-btn" data-val="week">Semana</button>
+                </div>
+              </div>
+              <div id="bi-chart-timeline" class="bi-chart-wrap"></div>
+            </div>
+
+            <div class="bi-card">
+              <div class="bi-card-header">
+                <h3>Distribuição de Resultados</h3>
+              </div>
+              <div class="bi-donut-layout">
+                <div id="bi-chart-donut" class="bi-donut-wrap"></div>
+                <div id="bi-donut-legend" class="bi-donut-legend"></div>
+              </div>
+            </div>
+
+            <div class="bi-card">
+              <div class="bi-card-header">
+                <h3>Desempenho por Banca</h3>
+              </div>
+              <div id="bi-chart-banca" class="bi-hbar-list"></div>
+            </div>
+
+            <div class="bi-card">
+              <div class="bi-card-header">
+                <h3>Por Matéria / Disciplina</h3>
+                <div id="bi-subject-sort" class="segmented">
+                  <button type="button" class="seg-btn active" data-val="pct">Pior %</button>
+                  <button type="button" class="seg-btn" data-val="volume">Volume</button>
+                </div>
+              </div>
+              <div id="bi-chart-subject" class="bi-hbar-list"></div>
+            </div>
+
+            <div class="bi-card">
+              <div class="bi-card-header">
+                <h3>Comparativo</h3>
+                <div id="bi-exam-dim" class="segmented">
+                  <button type="button" class="seg-btn active" data-val="exam">Concurso</button>
+                  <button type="button" class="seg-btn" data-val="year">Ano</button>
+                  <button type="button" class="seg-btn" data-val="doc">Prova</button>
+                </div>
+              </div>
+              <div id="bi-chart-exam" class="bi-hbar-list"></div>
+            </div>
+          </section>
+
+          <!-- Detailed Matrix -->
+          <section class="bi-card bi-table-card">
+            <div class="bi-card-header">
+              <h3>Detalhamento</h3>
+              <div id="bi-table-tabs" class="segmented">
+                <button type="button" class="seg-btn active" data-val="sheets">Por Prova</button>
+                <button type="button" class="seg-btn" data-val="questions">Por Questão</button>
+              </div>
+            </div>
+            <div id="bi-table-container" class="bi-table-wrap"></div>
+            <div id="bi-table-footer" class="bi-table-footer"></div>
+          </section>
+        </div>
+      </div>
+
+      <div id="bi-tooltip" class="bi-tooltip hidden"></div>
+    </div>
+  </div>
+
+  <!-- Option Explanation Modal -->
+  <div id="explanation-modal" class="exp-modal hidden" role="dialog" aria-modal="true" aria-labelledby="exp-modal-title">
+    <div class="exp-card">
+      <header class="exp-header">
+        <div class="exp-header-left">
+          <span class="exp-info-badge" aria-hidden="true">i</span>
+          <div class="exp-title-wrap">
+            <h2 id="exp-modal-title">Questão 01 — Alternativa A</h2>
+            <p id="exp-modal-sub" class="muted">Documento ativo</p>
+          </div>
+        </div>
+        <div class="exp-header-right">
+          <span id="exp-modal-status" class="exp-status-pill hidden"></span>
+          <kbd class="exp-esc-hint" title="Pressione Esc para fechar">Esc</kbd>
+          <button id="btn-exp-close" type="button" class="btn-tool" title="Fechar (Esc)" aria-label="Fechar">&#10005;</button>
+        </div>
+      </header>
+
+      <div id="exp-modal-context" class="exp-context"></div>
+
+      <label class="exp-body" for="exp-textarea">
+        <span class="exp-label">Explicação / Anotação da alternativa</span>
+        <textarea id="exp-textarea" rows="8" maxlength="4000" placeholder="Escreva por que esta alternativa está certa ou errada, fundamentos legais, fórmulas ou observações..."></textarea>
+      </label>
+
+      <footer class="exp-footer">
+        <span id="exp-save-status" class="muted">Salvo automaticamente</span>
+        <div class="exp-footer-actions">
+          <button id="btn-exp-clear" type="button" class="btn-ans-action is-danger">Limpar</button>
+          <button id="btn-exp-done" type="button" class="btn-ans-action is-primary">Fechar</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js?v=74"></script>
 </body>
 </html>

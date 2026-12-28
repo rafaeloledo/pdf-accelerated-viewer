@@ -151,6 +151,8 @@ function resolveStateDir(): string {
 const STATE_DIR = resolveStateDir();
 const STATE_FILE = path.join(STATE_DIR, "state.json");
 const DRAWINGS_FILE = path.join(STATE_DIR, "drawings.json");
+const ANSWERS_FILE = path.join(STATE_DIR, "answers.json");
+const ANSWER_KEYS_FILE = path.join(STATE_DIR, "answer-keys.json");
 
 mkdirSync(PDF_ROOT, { recursive: true });
 mkdirSync(STATE_DIR, { recursive: true });
@@ -159,6 +161,7 @@ type JsonObj = Record<string, unknown>;
 
 const DEFAULT_APP_STATE: JsonObj = {
   sidebarOpen: true,
+  sidebarWidth: 320,
   activePane: "primary",
   splitOpen: false,
   primaryDoc: null,
@@ -168,12 +171,16 @@ const DEFAULT_APP_STATE: JsonObj = {
     layoutMode: "stream",
     shaderMode: 0,
     sharpen: 0.25,
-    hudOpen: false,
     tool: "select",
     optionsOpen: false,
+    drawDockPos: null,
+    scrollDockPos: null,
   },
   search: {
     catalogQuery: "",
+    hiddenCategories: [],
+    stateFilter: "",
+    yearFilter: "",
   },
   draw: {
     penColor: "#000000",
@@ -221,8 +228,483 @@ function writeJsonAtomic(filePath: string, data: unknown) {
   renameSync(tmp, filePath);
 }
 
+interface AnswerSubjectTag {
+  start: number;
+  end: number;
+  subject: string;
+}
+
+interface AnswerSheet {
+  mode: "abcde" | "abcd" | "ce";
+  startNum: number;
+  total: number;
+  penalty: number;
+  responses: Record<string, string>;
+  key: Record<string, string>;
+  responseTimestamps: Record<string, number>;
+  explanations: Record<string, string>;
+  tags: AnswerSubjectTag[];
+  showResults: boolean;
+  updatedAt: number;
+}
+
+function normalizeAnswerMap(raw: unknown, allowNullified: boolean): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!isPlainObject(raw)) return out;
+  const re = allowNullified ? /^[A-EX]$/ : /^[A-E]$/;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!/^\d{1,4}$/.test(k)) continue;
+    const num = parseInt(k, 10);
+    if (num < 1 || num > 1000) continue;
+    if (typeof v !== "string") continue;
+    const letter = v.trim().toUpperCase();
+    if (re.test(letter)) {
+      out[String(num)] = letter;
+    }
+  }
+  return out;
+}
+
+function normalizeTimestampsMap(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!/^\d{1,4}$/.test(k)) continue;
+    const num = parseInt(k, 10);
+    if (num < 1 || num > 1000) continue;
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+      out[String(num)] = Math.round(v);
+    }
+  }
+  return out;
+}
+
+function normalizeSubjectTags(raw: unknown): AnswerSubjectTag[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AnswerSubjectTag[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue;
+    const sRaw = typeof item.start === "number" ? Math.round(item.start) : NaN;
+    const eRaw = typeof item.end === "number" ? Math.round(item.end) : NaN;
+    const subject = typeof item.subject === "string" ? item.subject.trim().slice(0, 60) : "";
+    if (!subject || !Number.isFinite(sRaw) || !Number.isFinite(eRaw)) continue;
+    const start = Math.max(1, Math.min(1000, Math.min(sRaw, eRaw)));
+    const end = Math.max(1, Math.min(1000, Math.max(sRaw, eRaw)));
+    out.push({ start, end, subject });
+    if (out.length >= 100) break;
+  }
+  out.sort((a, b) => a.start - b.start || a.end - b.end);
+  return out;
+}
+
+function normalizeExplanationsMap(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!isPlainObject(raw)) return out;
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!/^\d{1,4}:[A-E]$/.test(k)) continue;
+    const num = parseInt(k.split(":")[0]!, 10);
+    if (num < 1 || num > 1000) continue;
+    if (typeof v !== "string") continue;
+    const trimmed = v.slice(0, 4000);
+    if (!trimmed.trim()) continue;
+    out[k] = trimmed;
+    count++;
+    if (count >= 1000) break;
+  }
+  return out;
+}
+
+function normalizeAnswerSheet(raw: unknown, preserveUpdatedAt = false): AnswerSheet | null {
+  if (!isPlainObject(raw)) return null;
+  const modeRaw = raw.mode;
+  const mode: AnswerSheet["mode"] =
+    modeRaw === "abcd" || modeRaw === "ce" || modeRaw === "abcde" ? modeRaw : "abcde";
+  const startRaw = typeof raw.startNum === "number" ? Math.round(raw.startNum) : 1;
+  const startNum = Math.max(1, Math.min(1000, Number.isFinite(startRaw) ? startRaw : 1));
+  const totalRaw = typeof raw.total === "number" ? Math.round(raw.total) : 60;
+  const total = Math.max(1, Math.min(300, Number.isFinite(totalRaw) ? totalRaw : 60));
+  const penaltyRaw = typeof raw.penalty === "number" ? raw.penalty : 0;
+  const penalty = Math.max(0, Math.min(5, Number.isFinite(penaltyRaw) ? penaltyRaw : 0));
+  const showResults = typeof raw.showResults === "boolean" ? raw.showResults : true;
+  const rawUpdatedAt = typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
+    ? Math.round(raw.updatedAt)
+    : Date.now();
+  return {
+    mode,
+    startNum,
+    total,
+    penalty,
+    responses: normalizeAnswerMap(raw.responses, false),
+    key: normalizeAnswerMap(raw.key, true),
+    responseTimestamps: normalizeTimestampsMap(raw.responseTimestamps),
+    explanations: normalizeExplanationsMap(raw.explanations),
+    tags: normalizeSubjectTags(raw.tags),
+    showResults,
+    updatedAt: preserveUpdatedAt ? rawUpdatedAt : Date.now(),
+  };
+}
+
+interface MappedAnswerKey {
+  mode: "abcde" | "abcd" | "ce";
+  startNum: number;
+  total: number;
+  penalty: number;
+  key: Record<string, string>;
+  source: string;
+  section: string;
+  method: "pdftotext" | "tesseract-ocr";
+  updatedAt: number;
+}
+
+let answerKeysStore: Record<string, MappedAnswerKey> = (() => {
+  const raw = readJsonFile<Record<string, unknown>>(ANSWER_KEYS_FILE, {});
+  const out: Record<string, MappedAnswerKey> = {};
+  if (isPlainObject(raw)) {
+    for (const [k, v] of Object.entries(raw)) {
+      if (!isPlainObject(v) || !isPlainObject(v.key)) continue;
+      const mode: AnswerSheet["mode"] =
+        v.mode === "abcd" || v.mode === "ce" || v.mode === "abcde" ? v.mode : "abcde";
+      const startNum = typeof v.startNum === "number" ? Math.max(1, Math.min(1000, Math.round(v.startNum))) : 1;
+      const total = typeof v.total === "number" ? Math.max(1, Math.min(300, Math.round(v.total))) : 60;
+      const penalty = typeof v.penalty === "number" && Number.isFinite(v.penalty) ? Math.max(0, Math.min(5, v.penalty)) : 0;
+      out[k] = {
+        mode,
+        startNum,
+        total,
+        penalty,
+        key: normalizeAnswerMap(v.key, true),
+        source: typeof v.source === "string" ? v.source : "",
+        section: typeof v.section === "string" ? v.section : "",
+        method: v.method === "tesseract-ocr" ? "tesseract-ocr" : "pdftotext",
+        updatedAt: typeof v.updatedAt === "number" ? v.updatedAt : 0,
+      };
+    }
+  }
+  return out;
+})();
+
+function buildMergedAnswerSheet(docKey: string): {
+  sheet: AnswerSheet | null;
+  mappedKey: Omit<MappedAnswerKey, "key" | "updatedAt"> | null;
+} {
+  const existing = answersStore[docKey] ?? null;
+  const mapped = answerKeysStore[docKey] ?? null;
+  const mappedKey = mapped
+    ? {
+        mode: mapped.mode,
+        startNum: mapped.startNum,
+        total: mapped.total,
+        penalty: mapped.penalty,
+        source: mapped.source,
+        section: mapped.section,
+        method: mapped.method,
+      }
+    : null;
+
+  if (!mapped) {
+    return { sheet: existing, mappedKey: null };
+  }
+  if (!existing) {
+    return {
+      sheet: {
+        mode: mapped.mode,
+        startNum: mapped.startNum,
+        total: mapped.total,
+        penalty: mapped.penalty,
+        responses: {},
+        key: { ...mapped.key },
+        responseTimestamps: {},
+        explanations: {},
+        tags: [],
+        showResults: true,
+        updatedAt: 0,
+      },
+      mappedKey,
+    };
+  }
+  if (Object.keys(existing.key).length === 0) {
+    return {
+      sheet: {
+        ...existing,
+        mode: Object.keys(existing.responses).length === 0 ? mapped.mode : existing.mode,
+        startNum: Object.keys(existing.responses).length === 0 ? mapped.startNum : existing.startNum,
+        total: Object.keys(existing.responses).length === 0 ? mapped.total : Math.max(existing.total, mapped.total),
+        penalty: Object.keys(existing.responses).length === 0 ? mapped.penalty : existing.penalty,
+        key: { ...mapped.key },
+        showResults: true,
+      },
+      mappedKey,
+    };
+  }
+  return { sheet: existing, mappedKey };
+}
+
 let appState: JsonObj = deepMerge(DEFAULT_APP_STATE, readJsonFile<JsonObj>(STATE_FILE, {}));
 let drawingsStore: Record<string, unknown[]> = readJsonFile<Record<string, unknown[]>>(DRAWINGS_FILE, {});
+let answersStore: Record<string, AnswerSheet> = (() => {
+  const raw = readJsonFile<Record<string, unknown>>(ANSWERS_FILE, {});
+  const out: Record<string, AnswerSheet> = {};
+  if (isPlainObject(raw)) {
+    for (const [k, v] of Object.entries(raw)) {
+      const normalized = normalizeAnswerSheet(v, true);
+      if (normalized) out[k] = normalized;
+    }
+  }
+  return out;
+})();
+
+const KNOWN_BANCAS: Array<[RegExp, string]> = [
+  [/\bcebraspe\b|\bcespe\b/i, "Cebraspe"],
+  [/\bfgv\b/i, "FGV"],
+  [/\bfcc\b/i, "FCC"],
+  [/\bcesgranrio\b/i, "Cesgranrio"],
+  [/\bquadrix\b/i, "Quadrix"],
+  [/\bconsulplan\b/i, "Consulplan"],
+  [/\bavalia\b/i, "Avalia"],
+  [/\bvunesp\b/i, "Vunesp"],
+  [/\bibfc\b/i, "IBFC"],
+  [/\baocp\b/i, "AOCP"],
+  [/\bidecan\b/i, "IDECAN"],
+];
+
+function parseExamMeta(folder: string, filename: string): { exam: string; year: string; banca: string } {
+  const topFolder = (folder || "").split("/")[0] || "";
+  const source = topFolder || filename.replace(/\.pdf$/i, "");
+  const clean = source.replace(/^\d+_/, "").trim();
+
+  const yearMatch = clean.match(/(?:^|[_A-Za-z])(20\d{2})(?:$|[^0-9])/);
+  const year = yearMatch ? yearMatch[1]! : "—";
+
+  let banca = "";
+  for (const [re, label] of KNOWN_BANCAS) {
+    if (re.test(clean.replace(/_/g, " "))) {
+      banca = label;
+      break;
+    }
+  }
+  if (!banca && /cnu/i.test(clean)) banca = "CNU";
+  if (!banca) banca = "Outra";
+
+  let examPart = clean;
+  if (yearMatch) {
+    const idx = clean.indexOf(yearMatch[1]!);
+    if (idx > 0) examPart = clean.slice(0, idx);
+  }
+  examPart = examPart
+    .replace(/_?(?:cnu|fgv|cebraspe|cespe|fcc|cesgranrio|quadrix|consulplan|avalia|vunesp|ibfc|aocp|idecan)_?/gi, " ")
+    .replace(/[_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return {
+    exam: examPart || clean.replace(/[_]+/g, " ").trim() || "Geral",
+    year,
+    banca,
+  };
+}
+
+function resolveQuestionSubject(tags: AnswerSubjectTag[], q: number): string {
+  for (let i = tags.length - 1; i >= 0; i--) {
+    const t = tags[i]!;
+    if (q >= t.start && q <= t.end) return t.subject;
+  }
+  return "Sem matéria";
+}
+
+function allowedForMode(mode: AnswerSheet["mode"]): Set<string> {
+  if (mode === "ce") return new Set(["C", "E"]);
+  if (mode === "abcd") return new Set(["A", "B", "C", "D"]);
+  return new Set(["A", "B", "C", "D", "E"]);
+}
+
+async function buildAnalyticsPayload() {
+  const catalog = await buildCatalog();
+  const byUrl = new Map<string, PdfDocEntry>();
+  for (const f of catalog.files) byUrl.set(f.url, f);
+
+  const items: Array<{
+    docKey: string;
+    title: string;
+    folder: string;
+    exam: string;
+    year: string;
+    banca: string;
+    mode: AnswerSheet["mode"];
+    q: number;
+    subject: string;
+    response: string | null;
+    answer: string | null;
+    status: "hit" | "miss" | "blank" | "nullified" | "ungraded";
+    penalty: number;
+    netValue: number;
+    ts: number;
+  }> = [];
+
+  const sheets: Array<{
+    docKey: string;
+    id: string;
+    title: string;
+    folder: string;
+    exam: string;
+    year: string;
+    banca: string;
+    mode: AnswerSheet["mode"];
+    startNum: number;
+    total: number;
+    penalty: number;
+    answered: number;
+    keyed: number;
+    hits: number;
+    misses: number;
+    blank: number;
+    nullified: number;
+    pct: number;
+    net: number;
+    updatedAt: number;
+    tags: AnswerSubjectTag[];
+  }> = [];
+
+  const bancasSet = new Set<string>();
+  const yearsSet = new Set<string>();
+  const examsSet = new Set<string>();
+  const subjectsSet = new Set<string>();
+
+  for (const [docKey, rawSheet] of Object.entries(answersStore)) {
+    const sheet = buildMergedAnswerSheet(docKey).sheet || rawSheet;
+    const file = byUrl.get(docKey);
+    const decodedPath = (() => {
+      try {
+        return decodeURIComponent(docKey.replace(/^\/pdfs\//, ""));
+      } catch {
+        return docKey;
+      }
+    })();
+    const parts = decodedPath.split("/").filter(Boolean);
+    const fallbackName = parts.pop() || "documento.pdf";
+    const fallbackFolder = parts.join("/");
+    const folder = file?.folder ?? fallbackFolder;
+    const title = file?.title ?? prettifyTitle(fallbackName);
+    const { exam, year, banca } = parseExamMeta(folder, file?.name ?? fallbackName);
+    const allowed = allowedForMode(sheet.mode);
+    const end = sheet.startNum + sheet.total - 1;
+
+    let answered = 0;
+    let keyed = 0;
+    let hits = 0;
+    let misses = 0;
+    let blank = 0;
+    let nullified = 0;
+    let hasItems = false;
+
+    for (let q = sheet.startNum; q <= end; q++) {
+      const k = String(q);
+      const rawResp = sheet.responses[k];
+      const resp = rawResp && allowed.has(rawResp) ? rawResp : null;
+      const rawKey = sheet.key[k];
+      const ans = rawKey && (allowed.has(rawKey) || rawKey === "X") ? rawKey : null;
+
+      if (!resp && !ans) continue;
+      hasItems = true;
+      if (resp) answered++;
+
+      let status: "hit" | "miss" | "blank" | "nullified" | "ungraded";
+      let netValue = 0;
+      if (!ans) {
+        status = "ungraded";
+      } else {
+        keyed++;
+        if (ans === "X") {
+          status = "nullified";
+          nullified++;
+        } else if (!resp) {
+          status = "blank";
+          blank++;
+        } else if (resp === ans) {
+          status = "hit";
+          hits++;
+          netValue = 1;
+        } else {
+          status = "miss";
+          misses++;
+          netValue = -sheet.penalty;
+        }
+      }
+
+      const subject = resolveQuestionSubject(sheet.tags, q);
+      const ts = sheet.responseTimestamps[k] || sheet.updatedAt || 0;
+      items.push({
+        docKey,
+        title,
+        folder,
+        exam,
+        year,
+        banca,
+        mode: sheet.mode,
+        q,
+        subject,
+        response: resp,
+        answer: ans,
+        status,
+        penalty: sheet.penalty,
+        netValue,
+        ts,
+      });
+      subjectsSet.add(subject);
+    }
+
+    if (!hasItems && Object.keys(sheet.responses).length === 0 && Object.keys(sheet.key).length === 0) {
+      continue;
+    }
+
+    const gradable = keyed - nullified;
+    const pct = gradable > 0 ? (hits / gradable) * 100 : 0;
+    const net = hits - misses * sheet.penalty;
+    bancasSet.add(banca);
+    yearsSet.add(year);
+    examsSet.add(exam);
+
+    sheets.push({
+      docKey,
+      id: file?.id ?? decodedPath,
+      title,
+      folder,
+      exam,
+      year,
+      banca,
+      mode: sheet.mode,
+      startNum: sheet.startNum,
+      total: sheet.total,
+      penalty: sheet.penalty,
+      answered,
+      keyed,
+      hits,
+      misses,
+      blank,
+      nullified,
+      pct,
+      net,
+      updatedAt: sheet.updatedAt,
+      tags: sheet.tags,
+    });
+  }
+
+  sheets.sort((a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title, "pt-BR"));
+  items.sort((a, b) => b.ts - a.ts || a.title.localeCompare(b.title, "pt-BR") || a.q - b.q);
+
+  return {
+    generatedAt: Date.now(),
+    items,
+    sheets,
+    facets: {
+      bancas: [...bancasSet].sort((a, b) => a.localeCompare(b, "pt-BR")),
+      years: [...yearsSet].sort((a, b) => b.localeCompare(a)),
+      exams: [...examsSet].sort((a, b) => a.localeCompare(b, "pt-BR")),
+      subjects: [...subjectsSet].sort((a, b) => a.localeCompare(b, "pt-BR")),
+      docs: sheets.map((s) => ({ docKey: s.docKey, title: s.title, exam: s.exam, banca: s.banca, year: s.year })),
+    },
+  };
+}
 
 interface SseClient {
   controller: ReadableStreamDefaultController<Uint8Array>;
@@ -271,6 +753,44 @@ function scheduleSaveDrawings() {
       console.warn("Falha ao salvar drawings.json:", err);
     }
   }, 120);
+}
+
+let answersSaveTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleSaveAnswers() {
+  if (answersSaveTimer) clearTimeout(answersSaveTimer);
+  answersSaveTimer = setTimeout(() => {
+    answersSaveTimer = null;
+    try {
+      writeJsonAtomic(ANSWERS_FILE, answersStore);
+    } catch (err) {
+      console.warn("Falha ao salvar answers.json:", err);
+    }
+  }, 80);
+}
+
+function flushPendingSaves() {
+  if (stateSaveTimer) {
+    clearTimeout(stateSaveTimer);
+    stateSaveTimer = null;
+    try { writeJsonAtomic(STATE_FILE, appState); } catch {}
+  }
+  if (drawingsSaveTimer) {
+    clearTimeout(drawingsSaveTimer);
+    drawingsSaveTimer = null;
+    try { writeJsonAtomic(DRAWINGS_FILE, drawingsStore); } catch {}
+  }
+  if (answersSaveTimer) {
+    clearTimeout(answersSaveTimer);
+    answersSaveTimer = null;
+    try { writeJsonAtomic(ANSWERS_FILE, answersStore); } catch {}
+  }
+}
+
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.on(sig, () => {
+    flushPendingSaves();
+    process.exit(0);
+  });
 }
 
 interface PdfDocEntry {
@@ -574,6 +1094,10 @@ async function handleDeletePdf(relParts: string[]): Promise<Response> {
   rmSync(target, { force: true });
   delete drawingsStore[docUrl];
   scheduleSaveDrawings();
+  if (docUrl in answersStore) {
+    delete answersStore[docUrl];
+    scheduleSaveAnswers();
+  }
 
   let stateChanged = false;
   if (isPlainObject(appState.pages) && docUrl in appState.pages) {
@@ -733,6 +1257,79 @@ function startServer(port: number) {
         }
       }
 
+      if (pathname === "/api/analytics" && req.method === "GET") {
+        const analytics = await buildAnalyticsPayload();
+        return Response.json(analytics, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (pathname === "/api/answer-keys" && req.method === "GET") {
+        const summary = Object.entries(answerKeysStore).map(([docUrl, v]) => ({
+          docUrl,
+          mode: v.mode,
+          startNum: v.startNum,
+          total: v.total,
+          penalty: v.penalty,
+          source: v.source,
+          section: v.section,
+          method: v.method,
+        }));
+        return Response.json({ count: summary.length, keys: summary }, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (pathname.startsWith("/api/answers/")) {
+        let docKey: string;
+        try {
+          docKey = decodeURIComponent(pathname.slice("/api/answers/".length));
+        } catch {
+          return new Response("Bad Request", { status: 400 });
+        }
+        if (!docKey) return new Response("Bad Request", { status: 400 });
+
+        if (req.method === "GET") {
+          const { sheet, mappedKey } = buildMergedAnswerSheet(docKey);
+          return Response.json({ docKey, sheet, mappedKey }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (req.method === "PUT" || req.method === "POST") {
+          let body: unknown;
+          try {
+            body = await req.json();
+          } catch {
+            return new Response("Invalid JSON", { status: 400 });
+          }
+          if (!isPlainObject(body)) {
+            return new Response("Invalid body", { status: 400 });
+          }
+          const clientId = typeof body.clientId === "string" ? body.clientId : "";
+          if (body.sheet === null) {
+            delete answersStore[docKey];
+            scheduleSaveAnswers();
+            broadcastEvent("answers", { docKey, sheet: null, clientId });
+            return Response.json({ ok: true, sheet: null }, { headers: { "Cache-Control": "no-store" } });
+          }
+          const normalized = normalizeAnswerSheet(body.sheet);
+          if (!normalized) {
+            return new Response("Invalid sheet", { status: 400 });
+          }
+          const mapped = answerKeysStore[docKey];
+          if (mapped && Object.keys(normalized.key).length === 0 && body.clearKey !== true) {
+            normalized.key = { ...mapped.key };
+            if (Object.keys(normalized.responses).length === 0) {
+              normalized.mode = mapped.mode;
+              normalized.startNum = mapped.startNum;
+              normalized.total = mapped.total;
+              normalized.penalty = mapped.penalty;
+            } else {
+              normalized.total = Math.max(normalized.total, mapped.total);
+            }
+          }
+          answersStore[docKey] = normalized;
+          scheduleSaveAnswers();
+          broadcastEvent("answers", { docKey, sheet: normalized, clientId });
+          return Response.json({ ok: true, sheet: normalized }, { headers: { "Cache-Control": "no-store" } });
+        }
+      }
+
       if (pathname.startsWith("/pdfs/")) {
         const parts = pathname.slice("/pdfs/".length).split("/").filter(Boolean);
         const target = safeResolve(PDF_ROOT, parts);
@@ -794,7 +1391,7 @@ if (-not ($parts | Where-Object { $_.TrimEnd('\\') -ieq $dir.TrimEnd('\\') })) {
   $newPath = (($parts + $dir) -join ';')
   [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
 }
-$startMenu = Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\PDF Viewer.lnk'
+$startMenu = Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\PDF Dispatcher.lnk'
 $ws = New-Object -ComObject WScript.Shell
 $sc = $ws.CreateShortcut($startMenu)
 $sc.TargetPath = $exe
@@ -813,7 +1410,7 @@ $sc.Save()
     }
 
     console.log(`Instalado em: ${targetExe}`);
-    console.log("Atalho criado no Menu Iniciar: PDF Viewer");
+    console.log("Atalho criado no Menu Iniciar: PDF Dispatcher");
     console.log(`Diretório adicionado ao PATH do usuário: ${installDir}`);
     return;
   }
@@ -838,7 +1435,7 @@ $sc.Save()
     desktopFile,
     `[Desktop Entry]
 Type=Application
-Name=PDF Viewer
+Name=PDF Dispatcher
 Comment=Leitor e Editor de PDF acelerado por WebGL2
 Exec=${targetBin} %U
 Terminal=false
@@ -914,7 +1511,7 @@ try {
 } catch {
   if (await isViewerAlreadyRunning(preferredPort)) {
     const url = `http://127.0.0.1:${preferredPort}`;
-    console.log(`PDF Viewer já ativo em ${url}`);
+    console.log(`PDF Dispatcher já ativo em ${url}`);
     if (shouldOpen) {
       openBrowser(url);
     }
@@ -939,7 +1536,7 @@ function getLanUrls(port: number): string[] {
 
 const actualPort = server.port ?? preferredPort;
 const serverUrl = `http://127.0.0.1:${actualPort}`;
-console.log(`PDF Viewer ativo em ${serverUrl} (bind: ${preferredHost}:${actualPort})`);
+console.log(`PDF Dispatcher ativo em ${serverUrl} (bind: ${preferredHost}:${actualPort})`);
 if (preferredHost === "0.0.0.0" || preferredHost === "::") {
   const lanUrls = getLanUrls(actualPort);
   if (lanUrls.length > 0) {

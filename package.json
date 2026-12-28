@@ -1,5 +1,5 @@
 {
-  "name": "pdf-viewer",
+  "name": "pdf-dispatcher",
   "module": "index.ts",
   "type": "module",
   "private": true,
@@ -11,6 +11,7 @@
     "build:all": "bun run scripts/build.ts --target=all",
     "build:bin": "bun run scripts/build.ts --target=linux --install",
     "install:bin": "bun run scripts/build.ts --target=all --install",
+    "extract:keys": "bun run scripts/extract-answer-keys.ts",
     "typecheck": "bun check"
   },
   "devDependencies": {

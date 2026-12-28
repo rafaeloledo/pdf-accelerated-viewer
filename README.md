@@ -1,4 +1,4 @@
-# pdf-viewer
+# pdf-dispatcher
 
 Leitor e editor de PDF acelerado por WebGL2/GPU com anotações vetoriais, sincronização em tempo real (PC ↔ tablet) e app Android nativo.
 

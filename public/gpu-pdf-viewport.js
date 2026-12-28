@@ -262,6 +262,25 @@ export class GpuPdfViewport {
     this.penHoverEl.className = "pen-hover-cursor hidden";
     this.rootEl.appendChild(this.penHoverEl);
 
+    // VS Code-style overview ruler / minimap for search matches
+    this.searchMapEl = document.createElement("div");
+    this.searchMapEl.className = "search-overview-map hidden";
+    this.searchMapEl.setAttribute("aria-label", "Mapa de ocorrências da busca");
+    this.searchMapCanvas = document.createElement("canvas");
+    this.searchMapCanvas.className = "search-map-canvas";
+    this.searchMapTooltip = document.createElement("div");
+    this.searchMapTooltip.className = "search-map-tooltip hidden";
+    this.searchMapEl.appendChild(this.searchMapCanvas);
+    this.searchMapEl.appendChild(this.searchMapTooltip);
+    this.rootEl.appendChild(this.searchMapEl);
+    this._searchMapDirty = true;
+    this._searchMapLastKey = "";
+    this._searchMapDragging = false;
+    this._searchMapPointerId = null;
+    this._searchMapDragMoved = false;
+    this._searchMapDownY = 0;
+    this._allSearchMatches = [];
+
     this._scrollDomain = {
       minX: -300,
       maxX: 300,
@@ -490,6 +509,9 @@ export class GpuPdfViewport {
     this.activeRenders = new Map(); // key -> { renderTask }
     this.textLayers = new Map();    // pageNum -> { wrapper, textLayerDiv, rendered }
     this.textCache = new Map();     // pageNum -> textContent
+    this.searchIndexCache = new Map(); // pageNum -> { norm, mapItem, mapStart, mapEnd, hasText }
+    this.lastSearchHasText = true;
+    this.searchToken = 0;
     this.strokesByPage = new Map(); // pageNum -> Array<stroke>
     this.undoStack = [];
     this.redoStack = [];
@@ -535,15 +557,20 @@ export class GpuPdfViewport {
   }
 
   async loadPdf(source, label = "") {
+    const myToken = (this.loadToken || 0) + 1;
+    this.loadToken = myToken;
     this._cancelAllRenders();
     this._disposeTextures();
     this._disposeStrokeBuffers();
     this.textOverlay.innerHTML = "";
-    if (this.loadingTask) {
-      try { await this.loadingTask.destroy(); } catch {}
+    const prevTask = this.loadingTask;
+    this.loadingTask = null;
+    if (prevTask) {
+      try { await prevTask.destroy(); } catch {}
+      if (this.loadToken !== myToken) return;
     }
     this._resetDocState();
-    const myToken = this.loadToken;
+    this.loadToken = myToken;
     this.docUrl = typeof source === "string" ? source : label;
     this.strokesByPage = loadPersistedStrokes(this.docUrl);
 
@@ -570,7 +597,7 @@ export class GpuPdfViewport {
 
       const doc = await loadingTask.promise;
       if (this.loadToken !== myToken) {
-        await doc.destroy();
+        try { await loadingTask.destroy(); } catch {}
         return;
       }
 
@@ -956,6 +983,17 @@ export class GpuPdfViewport {
     }
   }
 
+  smoothScrollByScreen(fracX, fracY) {
+    const bounds = this._getCameraBounds();
+    const baseZ = this.targetZoom ?? this.zoom;
+    const dxWorld = (fracX * this.vpW) / Math.max(0.08, baseZ);
+    const dyWorld = (fracY * this.vpH) / Math.max(0.08, baseZ);
+    this.velX = 0;
+    this.velY = 0;
+    this.targetCamX = Math.max(bounds.minX, Math.min(bounds.maxX, (this.targetCamX ?? this.camX) + dxWorld));
+    this.targetCamY = Math.max(bounds.minY, Math.min(bounds.maxY, (this.targetCamY ?? this.camY) + dyWorld));
+  }
+
   _updateCursor() {
     const drawingInStream = this._isDrawTool() && this.layoutMode === "stream" && !this.spacePressed;
     if (this.isDragging) {
@@ -1074,6 +1112,20 @@ export class GpuPdfViewport {
   setSearchHighlights(query, hitsByPage) {
     this.activeSearchQuery = query;
     this.searchHighlights = hitsByPage || new Map();
+    const flat = [];
+    for (const hits of this.searchHighlights.values()) {
+      for (const h of hits) flat.push(h);
+    }
+    this._allSearchMatches = flat;
+    this._searchMapDirty = true;
+    if (this.searchMapEl) {
+      const show = this.searchHighlights.size > 0;
+      this.searchMapEl.classList.toggle("hidden", !show);
+      if (!show && this.searchMapTooltip) {
+        this.searchMapTooltip.classList.add("hidden");
+      }
+      if (show) this._updateSearchMap(true);
+    }
     this._applyTextLayerHighlights();
   }
 
@@ -1817,6 +1869,53 @@ export class GpuPdfViewport {
     this.rootEl.addEventListener("dblclick", this._onDblClick);
     window.addEventListener("keydown", this._onKeyDown);
     window.addEventListener("keyup", this._onKeyUp);
+
+    this._onSearchMapPointerDown = (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      e.stopPropagation();
+      this._searchMapDragging = true;
+      this._searchMapPointerId = e.pointerId;
+      this._searchMapDragMoved = false;
+      this._searchMapDownY = e.clientY;
+      try { this.searchMapEl.setPointerCapture(e.pointerId); } catch {}
+      this._updateSearchMapTooltip(e.clientY);
+      this._scrubSearchMapTo(e.clientY, false);
+    };
+    this._onSearchMapPointerMove = (e) => {
+      e.stopPropagation();
+      this._updateSearchMapTooltip(e.clientY);
+      if (!this._searchMapDragging || e.pointerId !== this._searchMapPointerId) return;
+      if (Math.abs(e.clientY - this._searchMapDownY) > 4) {
+        this._searchMapDragMoved = true;
+      }
+      this._scrubSearchMapTo(e.clientY, false);
+    };
+    this._onSearchMapPointerUp = (e) => {
+      if (!this._searchMapDragging || e.pointerId !== this._searchMapPointerId) return;
+      e.stopPropagation();
+      try { this.searchMapEl.releasePointerCapture(e.pointerId); } catch {}
+      const wasClick = !this._searchMapDragMoved;
+      this._searchMapDragging = false;
+      this._searchMapPointerId = null;
+      if (wasClick) {
+        this._scrubSearchMapTo(e.clientY, true);
+      }
+    };
+    this._onSearchMapPointerLeave = () => {
+      if (!this._searchMapDragging && this.searchMapTooltip) {
+        this.searchMapTooltip.classList.add("hidden");
+      }
+    };
+    this._onSearchMapWheel = (e) => {
+      e.stopPropagation();
+    };
+    this.searchMapEl.addEventListener("pointerdown", this._onSearchMapPointerDown);
+    this.searchMapEl.addEventListener("pointermove", this._onSearchMapPointerMove);
+    this.searchMapEl.addEventListener("pointerup", this._onSearchMapPointerUp);
+    this.searchMapEl.addEventListener("pointercancel", this._onSearchMapPointerUp);
+    this.searchMapEl.addEventListener("pointerleave", this._onSearchMapPointerLeave);
+    this.searchMapEl.addEventListener("wheel", this._onSearchMapWheel, { passive: true });
   }
 
   _isTypingTarget(el) {
@@ -2062,8 +2161,11 @@ export class GpuPdfViewport {
           } else {
             gl.uniform4f(this.solidLoc.uColor, 0.98, 0.74, 0.12, 0.28);
           }
-          gl.uniform4f(this.solidLoc.uRect, p.x + h.x, p.y + h.y, h.w, h.h);
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
+          const rects = h.rects && h.rects.length > 0 ? h.rects : [h];
+          for (const r of rects) {
+            gl.uniform4f(this.solidLoc.uRect, p.x + r.x, p.y + r.y, r.w, r.h);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+          }
         }
       }
     }
@@ -2079,6 +2181,11 @@ export class GpuPdfViewport {
     // 5. Schedule GPU texture rasterization & LRU eviction
     this._scheduleRenders(visible, vx0, vx1, vy0, vy1);
     this._evictLruTextures(visible);
+
+    // 6. Keep VS Code-style search overview ruler synced
+    if (this.searchHighlights.size > 0) {
+      this._updateSearchMap(false);
+    }
   }
 
   _ensureStrokeGpuBuffer(stroke, isLive) {
@@ -2510,69 +2617,285 @@ export class GpuPdfViewport {
     }
   }
 
+  _normalizeSearchQuery(str) {
+    let base = String(str || "");
+    if (typeof pdfjsLib.normalizeUnicode === "function") {
+      base = pdfjsLib.normalizeUnicode(base);
+    }
+    return base
+      .replace(/[\u00AD\u200B-\u200D\uFEFF]/g, "")
+      .normalize("NFKC")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  _normalizeSingleChar(ch) {
+    if (ch === "\u00AD" || ch === "\u200B" || ch === "\u200C" || ch === "\u200D" || ch === "\uFEFF") {
+      return "";
+    }
+    const base = typeof pdfjsLib.normalizeUnicode === "function" ? pdfjsLib.normalizeUnicode(ch) : ch;
+    return base
+      .normalize("NFKC")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  }
+
+  _buildPageSearchIndex(pageNum, textContent) {
+    let cached = this.searchIndexCache.get(pageNum);
+    if (cached) return cached;
+
+    const items = textContent?.items || [];
+    const chars = [];
+    const mapItem = [];
+    const mapStart = [];
+    const mapEnd = [];
+
+    let lastEndsWithSpace = true;
+    let prevItem = null;
+    let prevEndX = 0;
+    let prevY = 0;
+    let prevH = 10;
+    let hasText = false;
+
+    const pushSpace = () => {
+      if (!lastEndsWithSpace && chars.length > 0) {
+        chars.push(" ");
+        mapItem.push(-1);
+        mapStart.push(0);
+        mapEnd.push(0);
+        lastEndsWithSpace = true;
+      }
+    };
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item || typeof item.str !== "string") continue;
+
+      const str = item.str;
+      if (str.length === 0) {
+        if (item.hasEOL) {
+          // Handle hyphenated word split across line break (e.g. "tecno-" + EOL + "logia")
+          if (chars.length >= 2 && chars[chars.length - 1] === "-" && /\p{L}/u.test(chars[chars.length - 2])) {
+            chars.pop();
+            mapItem.pop();
+            mapStart.pop();
+            mapEnd.pop();
+          } else {
+            pushSpace();
+          }
+          prevItem = null;
+        }
+        continue;
+      }
+
+      // Insert synthetic space when two adjacent text items are visually separated on the same line
+      if (prevItem && !lastEndsWithSpace && Array.isArray(item.transform) && !/^\s/.test(str)) {
+        const curX = item.transform[4];
+        const curY = item.transform[5];
+        const curH = Math.abs(item.height || prevH || 10);
+        const sameLine = Math.abs(curY - prevY) < Math.max(2, Math.min(curH, prevH) * 0.45);
+        const gap = curX - prevEndX;
+        if (!sameLine) {
+          if (chars.length >= 2 && chars[chars.length - 1] === "-" && /\p{L}/u.test(chars[chars.length - 2])) {
+            chars.pop();
+            mapItem.pop();
+            mapStart.pop();
+            mapEnd.pop();
+          } else {
+            pushSpace();
+          }
+        } else if (gap > Math.max(1.8, Math.min(curH, prevH) * 0.22)) {
+          pushSpace();
+        }
+      }
+
+      for (let c = 0; c < str.length; c++) {
+        const rawCh = str[c];
+        if (/\s/.test(rawCh)) {
+          pushSpace();
+          continue;
+        }
+        const normPart = this._normalizeSingleChar(rawCh);
+        if (!normPart) continue;
+        hasText = true;
+        for (let k = 0; k < normPart.length; k++) {
+          const nc = normPart[k];
+          if (/\s/.test(nc)) {
+            pushSpace();
+          } else {
+            chars.push(nc);
+            mapItem.push(i);
+            mapStart.push(c);
+            mapEnd.push(c + 1);
+            lastEndsWithSpace = false;
+          }
+        }
+      }
+
+      if (item.hasEOL) {
+        if (chars.length >= 2 && chars[chars.length - 1] === "-" && /\p{L}/u.test(chars[chars.length - 2])) {
+          chars.pop();
+          mapItem.pop();
+          mapStart.pop();
+          mapEnd.pop();
+        } else {
+          pushSpace();
+        }
+        prevItem = null;
+      } else if (Array.isArray(item.transform)) {
+        const itemW = item.width || 0;
+        prevItem = item;
+        prevEndX = item.transform[4] + itemW;
+        prevY = item.transform[5];
+        prevH = Math.abs(item.height || prevH || 10);
+      }
+    }
+
+    cached = {
+      norm: chars.join(""),
+      mapItem,
+      mapStart,
+      mapEnd,
+      hasText,
+    };
+    this.searchIndexCache.set(pageNum, cached);
+    return cached;
+  }
+
+  _computeItemSliceRect(vp, item, rawStart, rawEnd) {
+    const tx = pdfjsLib.Util.transform(vp.transform, item.transform);
+    const fontHeight = Math.hypot(tx[2], tx[3]) || Math.abs(item.height) || 10;
+    const baseLen = Math.hypot(tx[0], tx[1]) || 1;
+    const ux = tx[0] / baseLen;
+    const uy = tx[1] / baseLen;
+    const upLen = Math.hypot(tx[2], tx[3]) || 1;
+    const vx = tx[2] / upLen;
+    const vy = tx[3] / upLen;
+
+    const totalLen = Math.max(1, item.str.length);
+    const itemW = item.width > 0 ? item.width : Math.abs(totalLen * fontHeight * 0.5);
+    const s0 = itemW * (rawStart / totalLen);
+    const s1 = itemW * (rawEnd / totalLen);
+
+    const p0x = tx[4] + ux * s0;
+    const p0y = tx[5] + uy * s0;
+    const p1x = tx[4] + ux * s1;
+    const p1y = tx[5] + uy * s1;
+
+    const d0 = -fontHeight * 0.22;
+    const d1 = fontHeight * 0.92;
+    const xs = [p0x + vx * d0, p0x + vx * d1, p1x + vx * d0, p1x + vx * d1];
+    const ys = [p0y + vy * d0, p0y + vy * d1, p1y + vy * d0, p1y + vy * d1];
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return {
+      x,
+      y,
+      w: Math.max(2, Math.max(...xs) - x),
+      h: Math.max(2, Math.max(...ys) - y),
+    };
+  }
+
   /**
    * Search full document text on-demand and compute 1x world bounding boxes for GPU highlights.
+   * Reconstructs page text across fragmented PDF.js items with accent/ligature normalization.
    * @param {string} query
    */
   async searchDocument(query, onProgress) {
-    const clean = query.trim().toLowerCase();
+    const clean = this._normalizeSearchQuery(query);
     if (!clean || !this.doc) {
+      this.searchToken++;
+      this.lastSearchHasText = true;
       this.setSearchHighlights("", new Map());
       return [];
     }
 
-    const token = this.loadToken;
+    const docToken = this.loadToken;
+    const searchToken = ++this.searchToken;
     const hitsByPage = new Map();
     const flatMatches = [];
+    let anyPageHasText = false;
 
     for (let i = 1; i <= this.numPages; i++) {
-      if (this.loadToken !== token) return [];
+      if (this.loadToken !== docToken || this.searchToken !== searchToken) return [];
       const slot = this.pages[i - 1];
-      const pdfPage = slot.pdfPage || (await this.doc.getPage(i));
-      slot.pdfPage = pdfPage;
-      const vp = pdfPage.getViewport({ scale: 1.0 });
+      let pdfPage;
+      let textContent;
+      try {
+        pdfPage = slot.pdfPage || (await this.doc.getPage(i));
+        if (this.loadToken !== docToken || this.searchToken !== searchToken) return [];
+        slot.pdfPage = pdfPage;
 
-      let textContent = this.textCache.get(i);
-      if (!textContent) {
-        textContent = await pdfPage.getTextContent();
-        if (this.loadToken !== token) return [];
-        this.textCache.set(i, textContent);
+        textContent = this.textCache.get(i);
+        if (!textContent) {
+          textContent = await pdfPage.getTextContent();
+          if (this.loadToken !== docToken || this.searchToken !== searchToken) return [];
+          this.textCache.set(i, textContent);
+        }
+      } catch (err) {
+        console.warn(`[search] Falha ao extrair texto da página ${i}:`, err);
+        continue;
       }
 
+      const index = this._buildPageSearchIndex(i, textContent);
+      if (index.hasText) anyPageHasText = true;
+      if (!index.norm) {
+        if (onProgress && i % 5 === 0) onProgress(i, this.numPages, flatMatches.length);
+        continue;
+      }
+
+      let vp = null;
       const pageHits = [];
-      for (const item of textContent.items) {
-        if (!item.str) continue;
-        const lowerStr = item.str.toLowerCase();
-        let idx = lowerStr.indexOf(clean);
-        if (idx === -1) continue;
+      let pos = index.norm.indexOf(clean);
+      while (pos !== -1) {
+        const end = pos + clean.length;
+        if (!vp) vp = pdfPage.getViewport({ scale: 1.0 });
 
-        // PDF.js transform: [a, b, c, d, tx, ty] in PDF bottom-left space -> convert via vp.transform
-        const tx = pdfjsLib.Util.transform(vp.transform, item.transform);
-        const itemH = Math.hypot(tx[2], tx[3]) || item.height || 10;
-        const itemW = item.width || 20;
-        const totalLen = Math.max(1, item.str.length);
+        const itemRanges = new Map();
+        for (let k = pos; k < end; k++) {
+          const itemIdx = index.mapItem[k];
+          if (itemIdx < 0) continue;
+          const rs = index.mapStart[k];
+          const re = index.mapEnd[k];
+          const prev = itemRanges.get(itemIdx);
+          if (!prev) {
+            itemRanges.set(itemIdx, { start: rs, end: re });
+          } else {
+            if (rs < prev.start) prev.start = rs;
+            if (re > prev.end) prev.end = re;
+          }
+        }
 
-        while (idx !== -1) {
-          const fracStart = idx / totalLen;
-          const fracWidth = Math.max(0.05, clean.length / totalLen);
-          const x = tx[4] + itemW * fracStart;
-          const y = tx[5] - itemH * 0.88;
-          const w = itemW * fracWidth;
-          const h = itemH * 1.15;
+        const rects = [];
+        for (const [itemIdx, range] of itemRanges.entries()) {
+          const item = textContent.items[itemIdx];
+          if (!item || !Array.isArray(item.transform)) continue;
+          rects.push(this._computeItemSliceRect(vp, item, range.start, range.end));
+        }
 
+        if (rects.length > 0) {
+          const first = rects[0];
+          const snippetStart = Math.max(0, pos - 24);
+          const snippetEnd = Math.min(index.norm.length, end + 24);
           const hit = {
             pageNum: i,
-            x,
-            y,
-            w,
-            h,
-            snippet: item.str.trim(),
+            x: first.x,
+            y: first.y,
+            w: first.w,
+            h: first.h,
+            rects,
+            snippet: index.norm.slice(snippetStart, snippetEnd).trim(),
             active: false,
           };
           pageHits.push(hit);
           flatMatches.push(hit);
-          idx = lowerStr.indexOf(clean, idx + clean.length);
         }
+
+        pos = index.norm.indexOf(clean, pos + Math.max(1, clean.length));
       }
 
       if (pageHits.length > 0) {
@@ -2583,11 +2906,173 @@ export class GpuPdfViewport {
       }
     }
 
+    if (this.loadToken !== docToken || this.searchToken !== searchToken) return [];
+    this.lastSearchHasText = anyPageHasText;
     if (flatMatches.length > 0) {
       flatMatches[0].active = true;
     }
     this.setSearchHighlights(clean, hitsByPage);
     return flatMatches;
+  }
+
+  _getSearchMapBounds() {
+    const minY = this.worldBounds?.minY ?? 0;
+    const maxY = this.worldBounds?.maxY ?? 1;
+    const totalH = Math.max(1, maxY - minY);
+    const rect = this.searchMapEl.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width || this.searchMapEl.clientWidth || 24));
+    const cssH = Math.max(1, Math.round(rect.height || this.searchMapEl.clientHeight || 1));
+    return { minY, maxY, totalH, cssW, cssH };
+  }
+
+  _findSearchMapMatchAtY(clientY) {
+    const rect = this.searchMapEl.getBoundingClientRect();
+    const { minY, totalH, cssH } = this._getSearchMapBounds();
+    const localY = Math.max(0, Math.min(cssH, clientY - rect.top));
+    let bestHit = null;
+    let bestIdx = -1;
+    let bestDist = 7; // px tolerance for snapping to a match bar
+    for (let i = 0; i < this._allSearchMatches.length; i++) {
+      const m = this._allSearchMatches[i];
+      const p = this.pages[m.pageNum - 1];
+      if (!p) continue;
+      const my = ((p.y + m.y + m.h * 0.5 - minY) / totalH) * cssH;
+      const d = Math.abs(my - localY);
+      if (d <= bestDist) {
+        bestDist = d;
+        bestHit = m;
+        bestIdx = i;
+      }
+    }
+    return { bestHit, bestIdx, localY, cssH, worldY: minY + (localY / cssH) * totalH };
+  }
+
+  _updateSearchMapTooltip(clientY) {
+    if (!this.searchMapTooltip || this.pages.length === 0 || this.searchHighlights.size === 0) return;
+    const { bestHit, localY, cssH, worldY } = this._findSearchMapMatchAtY(clientY);
+
+    let pageNum = this.currentPage || 1;
+    if (bestHit) {
+      pageNum = bestHit.pageNum;
+    } else {
+      for (const p of this.pages) {
+        if (worldY >= p.y && worldY <= p.y + p.h) {
+          pageNum = p.pageNum;
+          break;
+        }
+        if (p.y <= worldY) pageNum = p.pageNum;
+      }
+    }
+    const pageHits = this.searchHighlights.get(pageNum);
+    const count = pageHits ? pageHits.length : 0;
+    const matchLabel = count === 1 ? "1 match" : `${count} matches`;
+    const snippet = bestHit?.snippet ? ` — "${bestHit.snippet.slice(0, 38)}"` : "";
+    this.searchMapTooltip.textContent = `Pág. ${pageNum}/${this.numPages} • ${matchLabel}${snippet}`;
+    this.searchMapTooltip.classList.remove("hidden");
+    const clampedTop = Math.max(12, Math.min(cssH - 12, localY));
+    this.searchMapTooltip.style.top = `${clampedTop.toFixed(0)}px`;
+  }
+
+  _scrubSearchMapTo(clientY, snapToMatch) {
+    if (this.pages.length === 0) return;
+    const { bestHit, bestIdx, worldY } = this._findSearchMapMatchAtY(clientY);
+    if (snapToMatch && bestHit) {
+      if (this.callbacks.onSearchMatchSelect) {
+        this.callbacks.onSearchMatchSelect(bestHit, bestIdx);
+      } else {
+        this.focusSearchMatch(bestHit, this._allSearchMatches);
+      }
+      return;
+    }
+    this.velX = 0;
+    this.velY = 0;
+    this.targetCamY = null;
+    this.camY = worldY;
+    this._clampCamera();
+    this._syncScrollHostFromCamera(true);
+    this._searchMapDirty = true;
+    this._updateSearchMap(true);
+  }
+
+  _updateSearchMap(force = false) {
+    if (!this.searchMapEl || !this.searchMapCanvas || this.searchHighlights.size === 0 || this.pages.length === 0) {
+      return;
+    }
+    const { minY, totalH, cssW, cssH } = this._getSearchMapBounds();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const key = `${cssW}x${cssH}@${dpr}|${this.camY.toFixed(1)}|${this.zoom.toFixed(4)}|${this.vpH.toFixed(0)}|${totalH.toFixed(1)}|${this.numPages}|${this.layoutMode}`;
+    if (!force && !this._searchMapDirty && key === this._searchMapLastKey) return;
+    this._searchMapDirty = false;
+    this._searchMapLastKey = key;
+
+    const canvas = this.searchMapCanvas;
+    const wantW = Math.max(1, Math.round(cssW * dpr));
+    const wantH = Math.max(1, Math.round(cssH * dpr));
+    if (canvas.width !== wantW || canvas.height !== wantH) {
+      canvas.width = wantW;
+      canvas.height = wantH;
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // 1. Subtle alternating page bands + dividers (stream mode)
+    if (this.layoutMode === "stream" && this.numPages <= 250) {
+      for (let i = 0; i < this.pages.length; i++) {
+        const p = this.pages[i];
+        const y0 = ((p.y - minY) / totalH) * cssH;
+        const h = Math.max(0.75, (p.h / totalH) * cssH);
+        if (i % 2 === 1) {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.08)";
+          ctx.fillRect(0, y0, cssW, h);
+        }
+        if (i > 0 && h >= 4) {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.16)";
+          ctx.fillRect(2, y0 - 0.5, cssW - 4, 1);
+        }
+      }
+    }
+
+    // 2. Current viewport window indicator
+    const halfViewH = (this.vpH / 2) / Math.max(0.05, this.zoom);
+    const vy0 = ((this.camY - halfViewH - minY) / totalH) * cssH;
+    const vy1 = ((this.camY + halfViewH - minY) / totalH) * cssH;
+    const vh = Math.max(8, Math.min(cssH, vy1 - vy0));
+    const clampedVy0 = Math.max(0, Math.min(cssH - vh, vy0));
+    ctx.fillStyle = "rgba(226, 232, 240, 0.13)";
+    ctx.fillRect(0, clampedVy0, cssW, vh);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, clampedVy0 + 0.5, cssW - 1, Math.max(1, vh - 1));
+
+    // 3. Inactive search match markers (amber, layered for density)
+    const activeRects = [];
+    ctx.fillStyle = "rgba(251, 191, 36, 0.88)";
+    for (const [pageNum, hits] of this.searchHighlights.entries()) {
+      const p = this.pages[pageNum - 1];
+      if (!p) continue;
+      for (const h of hits) {
+        const y0 = ((p.y + h.y - minY) / totalH) * cssH;
+        const barH = Math.max(2.5, Math.min(8, (h.h / totalH) * cssH));
+        const yDraw = Math.max(0, Math.min(cssH - barH, y0));
+        if (h.active) {
+          activeRects.push({ yDraw, barH: Math.max(3.5, barH) });
+          continue;
+        }
+        ctx.fillRect(3, yDraw, Math.max(2, cssW - 6), barH);
+      }
+    }
+
+    // 4. Active match marker (cyan, drawn on top)
+    for (const ar of activeRects) {
+      const yDraw = Math.max(0, Math.min(cssH - ar.barH, ar.yDraw));
+      ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.fillRect(0, Math.max(0, yDraw - 2), cssW, Math.min(cssH, ar.barH + 4));
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(1, yDraw, Math.max(2, cssW - 2), ar.barH);
+    }
   }
 
   focusSearchMatch(match, allMatches) {
@@ -2602,6 +3087,8 @@ export class GpuPdfViewport {
     this.targetCamX = this.zoom > 1.2 ? p.x + match.x + match.w / 2 : 0;
     this.targetCamY = p.y + match.y + match.h / 2;
     this.currentPage = match.pageNum;
+    this._searchMapDirty = true;
+    this._updateSearchMap(true);
     this._emitState({ currentPage: match.pageNum });
   }
 
@@ -2663,6 +3150,14 @@ export class GpuPdfViewport {
     this.rootEl.removeEventListener("dblclick", this._onDblClick);
     window.removeEventListener("keydown", this._onKeyDown);
     window.removeEventListener("keyup", this._onKeyUp);
+    if (this.searchMapEl) {
+      this.searchMapEl.removeEventListener("pointerdown", this._onSearchMapPointerDown);
+      this.searchMapEl.removeEventListener("pointermove", this._onSearchMapPointerMove);
+      this.searchMapEl.removeEventListener("pointerup", this._onSearchMapPointerUp);
+      this.searchMapEl.removeEventListener("pointercancel", this._onSearchMapPointerUp);
+      this.searchMapEl.removeEventListener("pointerleave", this._onSearchMapPointerLeave);
+      this.searchMapEl.removeEventListener("wheel", this._onSearchMapWheel);
+    }
     this._cancelAllRenders();
     this._disposeTextures();
     this._disposeStrokeBuffers();

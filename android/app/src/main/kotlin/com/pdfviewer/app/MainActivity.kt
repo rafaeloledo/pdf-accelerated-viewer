@@ -367,7 +367,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         titleCol.addView(TextView(this).apply {
-            text = "PDF Viewer"
+            text = "PDF Dispatcher"
             setTextColor(Color.parseColor("#E7ECF5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
@@ -447,7 +447,7 @@ class MainActivity : AppCompatActivity() {
         row.addView(gap(8))
 
         docTitleView = TextView(this).apply {
-            text = "PDF Viewer"
+            text = "PDF Dispatcher"
             setTextColor(Color.parseColor("#E7ECF5"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -864,7 +864,7 @@ class MainActivity : AppCompatActivity() {
             override fun onCatalogChanged(action: String, deletedUrl: String?) {
                 if (action == "deleted" && deletedUrl != null && activeFile?.url == deletedUrl) {
                     activeFile = null
-                    docTitleView.text = "PDF Viewer"
+                    docTitleView.text = "PDF Dispatcher"
                     pageLabel.text = "1 / 0"
                     emptyOverlay.visibility = View.VISIBLE
                 }
@@ -1004,7 +1004,7 @@ class MainActivity : AppCompatActivity() {
                     res.onSuccess {
                         if (activeFile?.url == file.url) {
                             activeFile = null
-                            docTitleView.text = "PDF Viewer"
+                            docTitleView.text = "PDF Dispatcher"
                             pageLabel.text = "1 / 0"
                             emptyOverlay.visibility = View.VISIBLE
                         }
@@ -1129,7 +1129,7 @@ class MainActivity : AppCompatActivity() {
             addView(presets)
         }
         AlertDialog.Builder(this)
-            .setTitle("Servidor PDF Viewer")
+            .setTitle("Servidor PDF Dispatcher")
             .setView(box)
             .setPositiveButton("Conectar") { _, _ ->
                 val url = input.text.toString().trim().trimEnd('/')
