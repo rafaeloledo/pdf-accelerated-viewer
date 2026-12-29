@@ -6,17 +6,22 @@
   "scripts": {
     "start": "bun run index.ts --open",
     "serve": "bun run index.ts",
-    "build:linux": "bun run scripts/build.ts --target=linux",
-    "build:win": "bun run scripts/build.ts --target=windows",
-    "build:all": "bun run scripts/build.ts --target=all",
-    "build:bin": "bun run scripts/build.ts --target=linux --install",
-    "install:bin": "bun run scripts/build.ts --target=all --install",
+    "build:web": "bun run scripts/build-web.ts",
+    "build:web:prod": "bun run scripts/build-web.ts --prod",
+    "build:linux": "bun run build:web:prod && bun run scripts/build.ts --target=linux",
+    "build:win": "bun run build:web:prod && bun run scripts/build.ts --target=windows",
+    "build:all": "bun run build:web:prod && bun run scripts/build.ts --target=all",
+    "build:bin": "bun run build:web:prod && bun run scripts/build.ts --target=linux --install",
+    "install:bin": "bun run build:web:prod && bun run scripts/build.ts --target=all --install",
     "extract:keys": "bun run scripts/extract-answer-keys.ts",
     "sync:explanations": "bun run scripts/sync-question-explanations.ts",
-    "typecheck": "bun check"
+    "users": "bun run scripts/manage-users.ts",
+    "typecheck": "bun x tsc --noEmit && bun x tsc -p tsconfig.web.json --noEmit"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@tailwindcss/cli": "^4.3.5",
+    "@types/bun": "latest",
+    "tailwindcss": "^4.3.5"
   },
   "peerDependencies": {
     "typescript": "^7"

@@ -496,7 +496,11 @@ class MainActivity : AppCompatActivity() {
             "eraser" to "Borr."
         )
         for ((k, lbl) in tools) {
-            val b = makeBtn(lbl, 11.5f, 9).apply { setOnClickListener { applyTool(k, sync = true) } }
+            val b = makeBtn(lbl, 11.5f, 9).apply {
+                setOnClickListener {
+                    applyTool(if (pdfView.tool == k) "pan" else k, sync = true)
+                }
+            }
             toolButtons[k] = b
             row.addView(b)
             row.addView(gap(4))
@@ -611,13 +615,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isTablet(): Boolean = resources.configuration.smallestScreenWidthDp >= 600
+
     @SuppressLint("ClickableViewAccessibility")
     private fun buildScrollDock(): LinearLayout {
+        val tablet = isTablet()
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = dockBg(false)
-            setPadding(dp(5), dp(6), dp(5), dp(6))
+            if (tablet) setPadding(dp(2), dp(3), dp(2), dp(3))
+            else setPadding(dp(5), dp(6), dp(5), dp(6))
         }
         dock.addView(
             makeDragHandle(dock, isDrawDock = false),
@@ -625,7 +633,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         fun makeScrollArrow(symbol: String, dir: Int): Button {
-            val btn = makeBtn(symbol, 16f, 0).apply {
+            val btn = makeBtn(symbol, if (tablet) 22f else 16f, 0).apply {
                 setPadding(0, 0, 0, 0)
                 gravity = Gravity.CENTER
             }
@@ -648,26 +656,32 @@ class MainActivity : AppCompatActivity() {
             return btn
         }
 
-        dock.addView(makeScrollArrow("▲", -1), LinearLayout.LayoutParams(dp(40), dp(48)))
-        dock.addView(makeScrollArrow("▼", 1), LinearLayout.LayoutParams(dp(40), dp(48)).apply { topMargin = dp(6) })
+        val arrowW = dp(if (tablet) 46 else 40)
+        val arrowH = dp(if (tablet) 54 else 48)
+        dock.addView(makeScrollArrow("▲", -1), LinearLayout.LayoutParams(arrowW, arrowH))
+        dock.addView(makeScrollArrow("▼", 1), LinearLayout.LayoutParams(arrowW, arrowH).apply { topMargin = dp(if (tablet) 4 else 6) })
         return dock
     }
 
     private fun buildDrawDock(): LinearLayout {
+        val tablet = isTablet()
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = dockBg(false)
-            setPadding(dp(5), dp(6), dp(5), dp(8))
+            if (tablet) setPadding(dp(2), dp(3), dp(2), dp(4))
+            else setPadding(dp(5), dp(6), dp(5), dp(8))
         }
         dock.addView(
             makeDragHandle(dock, isDrawDock = true),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
 
+        val swatchSize = dp(if (tablet) 30 else 22)
+        val swatchGap = dp(if (tablet) 4 else 5)
         for (hex in paletteColors) {
             val v = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { bottomMargin = dp(5) }
+                layoutParams = LinearLayout.LayoutParams(swatchSize, swatchSize).apply { bottomMargin = swatchGap }
                 setOnClickListener {
                     if (pdfView.tool == "eraser") applyTool("pen", sync = true)
                     if (pdfView.tool == "highlighter") pdfView.drawPrefs.highlighterColor = hex
@@ -726,21 +740,26 @@ class MainActivity : AppCompatActivity() {
         }
         dock.addView(btnPenOnly, LinearLayout.LayoutParams(dp(46), dp(26)).apply { topMargin = dp(4) })
 
-        btnUndo = makeBtn("↶", 14f, 4).apply { setOnClickListener { pdfView.undo() } }
-        dock.addView(btnUndo, LinearLayout.LayoutParams(dp(42), dp(28)).apply { topMargin = dp(6) })
-        btnRedo = makeBtn("↷", 14f, 4).apply { setOnClickListener { pdfView.redo() } }
-        dock.addView(btnRedo, LinearLayout.LayoutParams(dp(42), dp(28)).apply { topMargin = dp(3) })
-        btnClear = makeBtn("🗑", 12f, 4).apply { setOnClickListener { pdfView.clearCurrentPage() } }
-        dock.addView(btnClear, LinearLayout.LayoutParams(dp(42), dp(28)).apply { topMargin = dp(3) })
+        val actionW = dp(if (tablet) 48 else 42)
+        val actionH = dp(if (tablet) 34 else 28)
+        val actionPad = if (tablet) 0 else 4
+        btnUndo = makeBtn("↶", if (tablet) 19f else 14f, actionPad).apply { setOnClickListener { pdfView.undo() } }
+        dock.addView(btnUndo, LinearLayout.LayoutParams(actionW, actionH).apply { topMargin = dp(if (tablet) 4 else 6) })
+        btnRedo = makeBtn("↷", if (tablet) 19f else 14f, actionPad).apply { setOnClickListener { pdfView.redo() } }
+        dock.addView(btnRedo, LinearLayout.LayoutParams(actionW, actionH).apply { topMargin = dp(3) })
+        btnClear = makeBtn("🗑", if (tablet) 16f else 12f, actionPad).apply { setOnClickListener { pdfView.clearCurrentPage() } }
+        dock.addView(btnClear, LinearLayout.LayoutParams(actionW, actionH).apply { topMargin = dp(3) })
         return dock
     }
 
     private fun syncDrawDockUi() {
         val prefs = pdfView.drawPrefs
         val isHl = pdfView.tool == "highlighter"
+        val isEraser = pdfView.tool == "eraser"
         val curColor = if (isHl) prefs.highlighterColor else prefs.penColor
         val curWidth = if (isHl) prefs.highlighterWidth else prefs.penWidth
         for ((hex, v) in swatchViews) {
+            v.visibility = if (isEraser) View.GONE else View.VISIBLE
             val active = hex.equals(curColor, true)
             v.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL

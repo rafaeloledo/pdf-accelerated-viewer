@@ -2,6 +2,13 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSyn
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import {
+  AppDatabase,
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  parseSessionCookie,
+  type PublicUser,
+} from "./server/db";
 
 declare global {
   var __EMBEDDED_ASSETS__: Map<string, string> | undefined;
@@ -168,7 +175,6 @@ const DEFAULT_APP_STATE: JsonObj = {
   splitOpen: false,
   primaryDoc: null,
   secondaryDoc: null,
-  unsyncedDocs: [],
   pages: {},
   view: {
     layoutMode: "stream",
@@ -181,15 +187,16 @@ const DEFAULT_APP_STATE: JsonObj = {
   },
   search: {
     catalogQuery: "",
-    hiddenCategories: [],
-    stateFilter: "",
-    yearFilter: "",
+    hiddenCategories: ["edital", "gabarito", "discursiva"],
+    hiddenCargos: [],
+    stateFilter: [],
+    yearFilter: [],
   },
   draw: {
     penColor: "#000000",
     penWidth: 2.0,
     highlighterColor: "#fde047",
-    highlighterWidth: 14.0,
+    highlighterWidth: 11.5,
     penStyle: "fountain",
     penOnlyMode: true,
   },
@@ -224,12 +231,7 @@ function readJsonFile<T>(filePath: string, fallback: T): T {
   }
 }
 
-function writeJsonAtomic(filePath: string, data: unknown) {
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(tmp, JSON.stringify(data));
-  renameSync(tmp, filePath);
-}
+const appDb = new AppDatabase(STATE_DIR);
 
 interface AnswerSubjectTag {
   start: number;
@@ -387,11 +389,24 @@ let answerKeysStore: Record<string, MappedAnswerKey> = (() => {
   return out;
 })();
 
-function buildMergedAnswerSheet(docKey: string): {
+function getUserAppState(userId: number): JsonObj {
+  const saved = appDb.getUserState(userId);
+  if (!saved) return { ...DEFAULT_APP_STATE };
+  const merged = deepMerge(DEFAULT_APP_STATE, saved);
+  delete merged.unsyncedDocs;
+  return merged;
+}
+
+function getUserAnswerSheet(userId: number, docKey: string): AnswerSheet | null {
+  const raw = appDb.getUserAnswerRaw(userId, docKey);
+  return raw ? normalizeAnswerSheet(raw, true) : null;
+}
+
+function buildMergedAnswerSheet(userId: number, docKey: string): {
   sheet: AnswerSheet | null;
   mappedKey: Omit<MappedAnswerKey, "key" | "updatedAt"> | null;
 } {
-  const existing = answersStore[docKey] ?? null;
+  const existing = getUserAnswerSheet(userId, docKey);
   const mapped = answerKeysStore[docKey] ?? null;
   const mappedKey = mapped
     ? {
@@ -462,19 +477,24 @@ function getExplanationsStore(): Record<string, Record<string, unknown>> {
   return explanationsStore;
 }
 
-let appState: JsonObj = deepMerge(DEFAULT_APP_STATE, readJsonFile<JsonObj>(STATE_FILE, {}));
-let drawingsStore: Record<string, unknown[]> = readJsonFile<Record<string, unknown[]>>(DRAWINGS_FILE, {});
-let answersStore: Record<string, AnswerSheet> = (() => {
-  const raw = readJsonFile<Record<string, unknown>>(ANSWERS_FILE, {});
-  const out: Record<string, AnswerSheet> = {};
-  if (isPlainObject(raw)) {
-    for (const [k, v] of Object.entries(raw)) {
-      const normalized = normalizeAnswerSheet(v, true);
-      if (normalized) out[k] = normalized;
-    }
+function getAuthToken(req: Request): string {
+  const authHeader = req.headers.get("authorization");
+  if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
   }
-  return out;
-})();
+  return parseSessionCookie(req.headers.get("cookie"));
+}
+
+function getAuthenticatedUser(req: Request): PublicUser | null {
+  const token = getAuthToken(req);
+  if (!token) return null;
+  return appDb.getSessionUser(token);
+}
+
+function unauthorizedResponse(): Response {
+  return Response.json({ error: "Não autenticado" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+}
 
 const KNOWN_BANCAS: Array<[RegExp, string]> = [
   [/\bcebraspe\b|\bcespe\b/i, "Cebraspe"],
@@ -540,10 +560,12 @@ function allowedForMode(mode: AnswerSheet["mode"]): Set<string> {
   return new Set(["A", "B", "C", "D", "E"]);
 }
 
-async function buildAnalyticsPayload() {
+async function buildAnalyticsPayload(userId: number) {
   const catalog = await buildCatalog();
   const byUrl = new Map<string, PdfDocEntry>();
   for (const f of catalog.files) byUrl.set(f.url, f);
+  const userAnswersRaw = appDb.getAllUserAnswersRaw(userId);
+  const allDocKeys = new Set<string>([...Object.keys(userAnswersRaw), ...Object.keys(answerKeysStore)]);
 
   const items: Array<{
     docKey: string;
@@ -592,8 +614,10 @@ async function buildAnalyticsPayload() {
   const examsSet = new Set<string>();
   const subjectsSet = new Set<string>();
 
-  for (const [docKey, rawSheet] of Object.entries(answersStore)) {
-    const sheet = buildMergedAnswerSheet(docKey).sheet || rawSheet;
+  for (const docKey of allDocKeys) {
+    const merged = buildMergedAnswerSheet(userId, docKey).sheet;
+    if (!merged) continue;
+    const sheet = merged;
     const file = byUrl.get(docKey);
     const decodedPath = (() => {
       try {
@@ -731,17 +755,21 @@ async function buildAnalyticsPayload() {
 interface SseClient {
   controller: ReadableStreamDefaultController<Uint8Array>;
   closed: boolean;
+  userId: number;
+  role: "admin" | "user";
 }
 const sseClients = new Set<SseClient>();
 const encoder = new TextEncoder();
 
-function broadcastEvent(event: string, payload: unknown) {
+function broadcastEvent(event: string, payload: unknown, targetUserId?: number, onlyAdmins = false) {
   const msg = encoder.encode(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
   for (const client of sseClients) {
     if (client.closed) {
       sseClients.delete(client);
       continue;
     }
+    if (typeof targetUserId === "number" && client.userId !== targetUserId) continue;
+    if (onlyAdmins && client.role !== "admin") continue;
     try {
       client.controller.enqueue(msg);
     } catch {
@@ -751,66 +779,50 @@ function broadcastEvent(event: string, payload: unknown) {
   }
 }
 
-let stateSaveTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleSaveState() {
-  if (stateSaveTimer) clearTimeout(stateSaveTimer);
-  stateSaveTimer = setTimeout(() => {
-    stateSaveTimer = null;
-    try {
-      writeJsonAtomic(STATE_FILE, appState);
-    } catch (err) {
-      console.warn("Falha ao salvar state.json:", err);
-    }
-  }, 40);
+// Rate limiter for internal access-request messages (no email, anti-spam)
+const MSG_WINDOW_MS = 15 * 60 * 1000;
+const MSG_MAX_PER_IP = 3;
+const MSG_MAX_GLOBAL = 20;
+const MSG_MAX_PENDING_DB = 100;
+const msgHitsByIp = new Map<string, number[]>();
+let msgHitsGlobal: number[] = [];
+
+function checkMessageRateLimit(ip: string): { ok: boolean; error?: string } {
+  const now = Date.now();
+  const cutoff = now - MSG_WINDOW_MS;
+
+  msgHitsGlobal = msgHitsGlobal.filter((t) => t > cutoff);
+  if (msgHitsGlobal.length >= MSG_MAX_GLOBAL) {
+    return { ok: false, error: "Limite temporário de mensagens atingido. Tente novamente mais tarde." };
+  }
+
+  const key = ip || "unknown";
+  const prev = (msgHitsByIp.get(key) || []).filter((t) => t > cutoff);
+  if (prev.length >= MSG_MAX_PER_IP) {
+    return { ok: false, error: "Muitas mensagens enviadas recentemente. Aguarde alguns minutos." };
+  }
+
+  if (appDb.countPendingMessages() >= MSG_MAX_PENDING_DB) {
+    return { ok: false, error: "Caixa de entrada cheia no momento. Aguarde atendimento do administrador." };
+  }
+
+  prev.push(now);
+  msgHitsByIp.set(key, prev);
+  msgHitsGlobal.push(now);
+  return { ok: true };
 }
 
-let drawingsSaveTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleSaveDrawings() {
-  if (drawingsSaveTimer) clearTimeout(drawingsSaveTimer);
-  drawingsSaveTimer = setTimeout(() => {
-    drawingsSaveTimer = null;
-    try {
-      writeJsonAtomic(DRAWINGS_FILE, drawingsStore);
-    } catch (err) {
-      console.warn("Falha ao salvar drawings.json:", err);
-    }
-  }, 120);
-}
-
-let answersSaveTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleSaveAnswers() {
-  if (answersSaveTimer) clearTimeout(answersSaveTimer);
-  answersSaveTimer = setTimeout(() => {
-    answersSaveTimer = null;
-    try {
-      writeJsonAtomic(ANSWERS_FILE, answersStore);
-    } catch (err) {
-      console.warn("Falha ao salvar answers.json:", err);
-    }
-  }, 80);
-}
-
-function flushPendingSaves() {
-  if (stateSaveTimer) {
-    clearTimeout(stateSaveTimer);
-    stateSaveTimer = null;
-    try { writeJsonAtomic(STATE_FILE, appState); } catch {}
-  }
-  if (drawingsSaveTimer) {
-    clearTimeout(drawingsSaveTimer);
-    drawingsSaveTimer = null;
-    try { writeJsonAtomic(DRAWINGS_FILE, drawingsStore); } catch {}
-  }
-  if (answersSaveTimer) {
-    clearTimeout(answersSaveTimer);
-    answersSaveTimer = null;
-    try { writeJsonAtomic(ANSWERS_FILE, answersStore); } catch {}
-  }
+function getClientIp(req: Request, serverInstance?: ReturnType<typeof startServer>): string {
+  try {
+    const addr = serverInstance?.requestIP(req);
+    if (addr?.address) return addr.address;
+  } catch {}
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 }
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
-    flushPendingSaves();
+    try { appDb.close(); } catch {}
     process.exit(0);
   });
 }
@@ -905,9 +917,7 @@ async function buildCatalog(): Promise<{ root: string; totalFiles: number; total
   const files: PdfDocEntry[] = [];
   await scanPdfs(PDF_ROOT, "", files);
   files.sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name, "pt-BR"));
-  const unsyncedList = Array.isArray(appState.unsyncedDocs)
-    ? new Set(appState.unsyncedDocs.filter((x): x is string => typeof x === "string"))
-    : new Set<string>();
+  const unsyncedList = new Set(appDb.getUnsyncedDocs());
   const expStore = getExplanationsStore();
   let unsyncedChanged = false;
   for (const f of files) {
@@ -923,8 +933,7 @@ async function buildCatalog(): Promise<{ root: string; totalFiles: number; total
     }
   }
   if (unsyncedChanged) {
-    appState.unsyncedDocs = [...unsyncedList];
-    scheduleSaveState();
+    appDb.setUnsyncedDocs([...unsyncedList]);
   }
   const totalBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0);
   return { root: PDF_ROOT, totalFiles: files.length, totalBytes, files };
@@ -938,6 +947,7 @@ function getContentType(filePath: string): string {
     case ".js":
     case ".mjs": return "application/javascript; charset=utf-8";
     case ".json": return "application/json; charset=utf-8";
+    case ".webmanifest": return "application/manifest+json; charset=utf-8";
     case ".md": return "text/markdown; charset=utf-8";
     case ".pdf": return "application/pdf";
     case ".wasm": return "application/wasm";
@@ -1117,14 +1127,9 @@ async function handleUploadPdf(req: Request): Promise<Response> {
       unsynced: true,
     };
 
-    const prevUnsynced = Array.isArray(appState.unsyncedDocs)
-      ? appState.unsyncedDocs.filter((x): x is string => typeof x === "string")
-      : [];
+    const prevUnsynced = appDb.getUnsyncedDocs();
     if (!prevUnsynced.includes(doc.url)) {
-      appState.unsyncedDocs = [...prevUnsynced, doc.url];
-      appState.updatedAt = Date.now();
-      scheduleSaveState();
-      broadcastEvent("state", { state: appState, patch: { unsyncedDocs: appState.unsyncedDocs }, clientId: "upload" });
+      appDb.setUnsyncedDocs([...prevUnsynced, doc.url]);
     }
 
     const catalog = await buildCatalog();
@@ -1147,34 +1152,16 @@ async function handleDeletePdf(relParts: string[]): Promise<Response> {
   const docUrl = encodeUrlPath(relPosix);
 
   rmSync(target, { force: true });
-  delete drawingsStore[docUrl];
-  scheduleSaveDrawings();
-  if (docUrl in answersStore) {
-    delete answersStore[docUrl];
-    scheduleSaveAnswers();
+  appDb.deleteDocDrawingsAllUsers(docUrl);
+  appDb.deleteDocAnswersAllUsers(docUrl);
+  const curUnsynced = appDb.getUnsyncedDocs();
+  if (curUnsynced.includes(docUrl)) {
+    appDb.setUnsyncedDocs(curUnsynced.filter((u) => u !== docUrl));
   }
-
-  let stateChanged = false;
-  if (Array.isArray(appState.unsyncedDocs) && appState.unsyncedDocs.includes(docUrl)) {
-    appState.unsyncedDocs = appState.unsyncedDocs.filter((u) => u !== docUrl);
-    stateChanged = true;
-  }
-  if (isPlainObject(appState.pages) && docUrl in appState.pages) {
-    delete (appState.pages as JsonObj)[docUrl];
-    stateChanged = true;
-  }
-  if (isPlainObject(appState.primaryDoc) && appState.primaryDoc.url === docUrl) {
-    appState.primaryDoc = null;
-    stateChanged = true;
-  }
-  if (isPlainObject(appState.secondaryDoc) && appState.secondaryDoc.url === docUrl) {
-    appState.secondaryDoc = null;
-    stateChanged = true;
-  }
-  if (stateChanged) {
-    appState.updatedAt = Date.now();
-    scheduleSaveState();
-    broadcastEvent("state", { state: appState, patch: { primaryDoc: appState.primaryDoc, secondaryDoc: appState.secondaryDoc }, clientId: "" });
+  const affectedUsers = appDb.removeDocFromAllUserStates(docUrl);
+  for (const uid of affectedUsers) {
+    const st = getUserAppState(uid);
+    broadcastEvent("state", { state: st, patch: { primaryDoc: st.primaryDoc, secondaryDoc: st.secondaryDoc }, clientId: "" }, uid);
   }
 
   broadcastEvent("catalog", { action: "deleted", url: docUrl });
@@ -1186,7 +1173,7 @@ const preferredHost = process.env.HOST?.trim() || "0.0.0.0";
 const preferredPort = Number(process.env.PORT || 3737);
 
 function startServer(port: number) {
-  return Bun.serve({
+  const serverInstance = Bun.serve({
     port,
     hostname: preferredHost,
     idleTimeout: 0,
@@ -1195,228 +1182,410 @@ function startServer(port: number) {
       const url = new URL(req.url);
       const pathname = url.pathname;
 
-      if (pathname === "/api/catalog" && req.method === "GET") {
-        const catalog = await buildCatalog();
-        return Response.json(catalog, { headers: { "Cache-Control": "no-store" } });
-      }
-
-      if (pathname === "/api/pdfs" && req.method === "POST") {
-        return handleUploadPdf(req);
-      }
-
-      if (pathname.startsWith("/api/pdfs/") && req.method === "DELETE") {
-        const parts = pathname.slice("/api/pdfs/".length).split("/").filter(Boolean);
-        return handleDeletePdf(parts);
-      }
-
       if (pathname === "/api/health") {
-        return Response.json({ ok: true, pdfRoot: PDF_ROOT, stateDir: STATE_DIR });
+        return Response.json({ ok: true, pdfRoot: PDF_ROOT, stateDir: STATE_DIR, db: appDb.filePath });
       }
 
-      if (pathname === "/api/events") {
-        let clientRef: SseClient | null = null;
-        let pingTimer: ReturnType<typeof setInterval> | null = null;
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            clientRef = { controller, closed: false };
-            sseClients.add(clientRef);
-            console.log(`[sync] SSE conectado (${sseClients.size} cliente(s))`);
-            controller.enqueue(encoder.encode(`event: connected\ndata: ${JSON.stringify({ updatedAt: appState.updatedAt })}\n\n`));
-            pingTimer = setInterval(() => {
-              if (!clientRef || clientRef.closed) return;
-              try {
-                clientRef.controller.enqueue(encoder.encode(": ping\n\n"));
-              } catch {
+      // --- Authentication endpoints (manual CLI provisioning only; no public signup) ---
+      if (pathname === "/api/auth/me" && req.method === "GET") {
+        const user = getAuthenticatedUser(req);
+        const pendingMessages = user?.role === "admin" ? appDb.countPendingMessages() : 0;
+        return Response.json(
+          { authenticated: Boolean(user), user, pendingMessages },
+          { headers: { "Cache-Control": "no-store" } },
+        );
+      }
+
+      if (pathname === "/api/auth/register") {
+        return Response.json(
+          { error: "Cadastro público desabilitado. Solicite acesso ao administrador." },
+          { status: 403, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+
+      if (pathname === "/api/messages" && req.method === "POST") {
+        const contentLen = Number(req.headers.get("content-length") || 0);
+        if (contentLen > 4096) {
+          return Response.json({ error: "Payload muito grande." }, { status: 413 });
+        }
+        const rawText = await req.text();
+        if (rawText.length > 4096) {
+          return Response.json({ error: "Payload muito grande." }, { status: 413 });
+        }
+        let body: unknown;
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          return Response.json({ error: "JSON inválido." }, { status: 400 });
+        }
+        if (!isPlainObject(body)) {
+          return Response.json({ error: "Requisição inválida." }, { status: 400 });
+        }
+        // Honeypot field: silently pretend success if filled by bots
+        if (typeof body.website === "string" && body.website.trim().length > 0) {
+          return Response.json({ ok: true }, { status: 201, headers: { "Cache-Control": "no-store" } });
+        }
+
+        const ip = getClientIp(req, serverInstance);
+        const rl = checkMessageRateLimit(ip);
+        if (!rl.ok) {
+          return Response.json({ error: rl.error }, { status: 429, headers: { "Cache-Control": "no-store" } });
+        }
+
+        try {
+          const saved = appDb.createAccessMessage({
+            senderName: typeof body.senderName === "string" ? body.senderName : "",
+            desiredUsername: typeof body.desiredUsername === "string" ? body.desiredUsername : "",
+            message: typeof body.message === "string" ? body.message : "",
+            clientIp: ip,
+            userAgent: req.headers.get("user-agent") || "",
+          });
+          console.log(`[messages] Nova solicitação #${saved.id} de '${saved.senderName}' [IP: ${ip}]`);
+          broadcastEvent(
+            "admin_message",
+            { id: saved.id, pendingCount: appDb.countPendingMessages() },
+            undefined,
+            true,
+          );
+          return Response.json(
+            { ok: true, id: saved.id },
+            { status: 201, headers: { "Cache-Control": "no-store" } },
+          );
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Erro ao registrar mensagem.";
+          return Response.json({ error: message }, { status: 400, headers: { "Cache-Control": "no-store" } });
+        }
+      }
+
+      if (pathname === "/api/auth/login" && req.method === "POST") {
+        let body: unknown;
+        try {
+          body = await req.json();
+        } catch {
+          return Response.json({ error: "JSON inválido." }, { status: 400 });
+        }
+        if (!isPlainObject(body)) return Response.json({ error: "Requisição inválida." }, { status: 400 });
+        const username = typeof body.username === "string" ? body.username : "";
+        const password = typeof body.password === "string" ? body.password : "";
+        const user = await appDb.authenticateUser(username, password);
+        if (!user) {
+          return Response.json({ error: "Usuário ou senha inválidos." }, { status: 401 });
+        }
+        const session = appDb.createSession(user.id, req.headers.get("user-agent") || "");
+        console.log(`[auth] Login: ${user.username} (id=${user.id})`);
+        return Response.json(
+          { ok: true, user, token: session.token },
+          {
+            headers: {
+              "Set-Cookie": buildSessionCookieHeader(session.token),
+              "Cache-Control": "no-store",
+            },
+          },
+        );
+      }
+
+      if (pathname === "/api/auth/logout" && req.method === "POST") {
+        const token = getAuthToken(req);
+        if (token) appDb.deleteSession(token);
+        return Response.json(
+          { ok: true },
+          {
+            headers: {
+              "Set-Cookie": buildClearSessionCookieHeader(),
+              "Cache-Control": "no-store",
+            },
+          },
+        );
+      }
+
+      // --- Protected API & PDF routes ---
+      if (pathname.startsWith("/api/") || pathname.startsWith("/pdfs/")) {
+        const user = getAuthenticatedUser(req);
+        if (!user) return unauthorizedResponse();
+
+        if (pathname === "/api/auth/change-password" && req.method === "POST") {
+          let body: unknown;
+          try {
+            body = await req.json();
+          } catch {
+            return Response.json({ error: "JSON inválido." }, { status: 400 });
+          }
+          if (!isPlainObject(body)) {
+            return Response.json({ error: "Requisição inválida." }, { status: 400 });
+          }
+          const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
+          const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+          if (!currentPassword || !newPassword) {
+            return Response.json({ error: "Informe a senha atual e a nova senha." }, { status: 400 });
+          }
+          if (newPassword.length < 4 || newPassword.length > 128) {
+            return Response.json({ error: "A nova senha deve ter entre 4 e 128 caracteres." }, { status: 400 });
+          }
+          if (newPassword === currentPassword) {
+            return Response.json({ error: "A nova senha deve ser diferente da senha atual." }, { status: 400 });
+          }
+          const verified = await appDb.authenticateUser(user.username, currentPassword);
+          if (!verified) {
+            return Response.json({ error: "Senha atual incorreta." }, { status: 401 });
+          }
+          const activeToken = getAuthToken(req);
+          await appDb.updateUserPassword(user.username, newPassword, activeToken);
+          console.log(`[auth] Senha alterada pelo próprio usuário: ${user.username} (id=${user.id})`);
+          return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname === "/api/catalog" && req.method === "GET") {
+          const catalog = await buildCatalog();
+          return Response.json(catalog, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname === "/api/pdfs" && req.method === "POST") {
+          return handleUploadPdf(req);
+        }
+
+        if (pathname.startsWith("/api/pdfs/") && req.method === "DELETE") {
+          const parts = pathname.slice("/api/pdfs/".length).split("/").filter(Boolean);
+          return handleDeletePdf(parts);
+        }
+
+        if (pathname === "/api/events") {
+          let clientRef: SseClient | null = null;
+          let pingTimer: ReturnType<typeof setInterval> | null = null;
+          const userStateNow = getUserAppState(user.id);
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              clientRef = { controller, closed: false, userId: user.id, role: user.role };
+              sseClients.add(clientRef);
+              console.log(`[sync] SSE conectado: ${user.username} (${sseClients.size} conexão(ões))`);
+              controller.enqueue(encoder.encode(`event: connected\ndata: ${JSON.stringify({ updatedAt: userStateNow.updatedAt, userId: user.id })}\n\n`));
+              pingTimer = setInterval(() => {
+                if (!clientRef || clientRef.closed) return;
+                try {
+                  clientRef.controller.enqueue(encoder.encode(": ping\n\n"));
+                } catch {
+                  clientRef.closed = true;
+                  sseClients.delete(clientRef);
+                  if (pingTimer) clearInterval(pingTimer);
+                }
+              }, 25000);
+            },
+            cancel() {
+              if (clientRef) {
                 clientRef.closed = true;
                 sseClients.delete(clientRef);
-                if (pingTimer) clearInterval(pingTimer);
               }
-            }, 25000);
-          },
-          cancel() {
+              if (pingTimer) clearInterval(pingTimer);
+            },
+          });
+          req.signal.addEventListener("abort", () => {
             if (clientRef) {
               clientRef.closed = true;
               sseClients.delete(clientRef);
             }
             if (pingTimer) clearInterval(pingTimer);
-          },
-        });
-        req.signal.addEventListener("abort", () => {
-          if (clientRef) {
-            clientRef.closed = true;
-            sseClients.delete(clientRef);
-          }
-          if (pingTimer) clearInterval(pingTimer);
-        });
-        return new Response(stream, {
-          headers: {
-            "Content-Type": "text/event-stream; charset=utf-8",
-            "Cache-Control": "no-cache, no-transform",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-          },
-        });
-      }
-
-      if (pathname === "/api/state" && req.method === "GET") {
-        return Response.json(appState, { headers: { "Cache-Control": "no-store" } });
-      }
-
-      if (pathname === "/api/state" && (req.method === "PATCH" || req.method === "POST")) {
-        let body: unknown;
-        try {
-          body = await req.json();
-        } catch {
-          return new Response("Invalid JSON", { status: 400 });
-        }
-        if (!isPlainObject(body)) return new Response("Invalid body", { status: 400 });
-        const patch = isPlainObject(body.patch) ? body.patch : body;
-        const clientId = typeof body.clientId === "string" ? body.clientId : "";
-        appState = deepMerge(appState, patch);
-        appState.updatedAt = Date.now();
-        scheduleSaveState();
-        broadcastEvent("state", { state: appState, patch, clientId });
-        return Response.json(appState, { headers: { "Cache-Control": "no-store" } });
-      }
-
-      if (pathname.startsWith("/api/drawings/")) {
-        let docKey: string;
-        try {
-          docKey = decodeURIComponent(pathname.slice("/api/drawings/".length));
-        } catch {
-          return new Response("Bad Request", { status: 400 });
-        }
-        if (!docKey) return new Response("Bad Request", { status: 400 });
-
-        if (req.method === "GET") {
-          const strokes = Array.isArray(drawingsStore[docKey]) ? drawingsStore[docKey] : [];
-          return Response.json({ docKey, strokes }, { headers: { "Cache-Control": "no-store" } });
+          });
+          return new Response(stream, {
+            headers: {
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform",
+              "Connection": "keep-alive",
+              "X-Accel-Buffering": "no",
+            },
+          });
         }
 
-        if (req.method === "PUT" || req.method === "POST") {
+        if (pathname === "/api/state" && req.method === "GET") {
+          return Response.json(getUserAppState(user.id), { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname === "/api/state" && (req.method === "PATCH" || req.method === "POST")) {
           let body: unknown;
           try {
             body = await req.json();
           } catch {
             return new Response("Invalid JSON", { status: 400 });
           }
-          if (!isPlainObject(body) || !Array.isArray(body.strokes)) {
-            return new Response("Invalid body", { status: 400 });
-          }
+          if (!isPlainObject(body)) return new Response("Invalid body", { status: 400 });
+          const rawPatch = isPlainObject(body.patch) ? body.patch : body;
+          const patch = { ...rawPatch };
+          delete patch.unsyncedDocs;
           const clientId = typeof body.clientId === "string" ? body.clientId : "";
-          if (body.strokes.length === 0) {
-            delete drawingsStore[docKey];
-          } else {
-            drawingsStore[docKey] = body.strokes;
-          }
-          scheduleSaveDrawings();
-          console.log(`[sync] PUT drawings ${docKey}: ${body.strokes.length} traço(s) de ${clientId || "?"} -> ${sseClients.size} SSE`);
-          broadcastEvent("drawings", { docKey, strokes: body.strokes, clientId });
-          return Response.json({ ok: true, count: body.strokes.length }, { headers: { "Cache-Control": "no-store" } });
-        }
-      }
-
-      if (pathname === "/api/analytics" && req.method === "GET") {
-        const analytics = await buildAnalyticsPayload();
-        return Response.json(analytics, { headers: { "Cache-Control": "no-store" } });
-      }
-
-      if (pathname === "/api/explanations" && req.method === "GET") {
-        const store = getExplanationsStore();
-        const docs = Object.entries(store).map(([docUrl, items]) => ({
-          docUrl,
-          count: isPlainObject(items) ? Object.keys(items).length : 0,
-        }));
-        const totalQuestions = docs.reduce((s, d) => s + d.count, 0);
-        return Response.json({ docs: docs.length, totalQuestions, items: docs }, { headers: { "Cache-Control": "no-store" } });
-      }
-
-      if (pathname.startsWith("/api/explanations/") && req.method === "GET") {
-        let docKey: string;
-        try {
-          docKey = decodeURIComponent(pathname.slice("/api/explanations/".length));
-        } catch {
-          return new Response("Bad Request", { status: 400 });
-        }
-        if (!docKey) return new Response("Bad Request", { status: 400 });
-        const store = getExplanationsStore();
-        const items = isPlainObject(store[docKey]) ? store[docKey] : {};
-        return Response.json({ docKey, items }, { headers: { "Cache-Control": "no-store" } });
-      }
-
-      if (pathname === "/api/answer-keys" && req.method === "GET") {
-        const summary = Object.entries(answerKeysStore).map(([docUrl, v]) => ({
-          docUrl,
-          mode: v.mode,
-          startNum: v.startNum,
-          total: v.total,
-          penalty: v.penalty,
-          source: v.source,
-          section: v.section,
-          method: v.method,
-        }));
-        return Response.json({ count: summary.length, keys: summary }, { headers: { "Cache-Control": "no-store" } });
-      }
-
-      if (pathname.startsWith("/api/answers/")) {
-        let docKey: string;
-        try {
-          docKey = decodeURIComponent(pathname.slice("/api/answers/".length));
-        } catch {
-          return new Response("Bad Request", { status: 400 });
-        }
-        if (!docKey) return new Response("Bad Request", { status: 400 });
-
-        if (req.method === "GET") {
-          const { sheet, mappedKey } = buildMergedAnswerSheet(docKey);
-          return Response.json({ docKey, sheet, mappedKey }, { headers: { "Cache-Control": "no-store" } });
+          const nextState = deepMerge(getUserAppState(user.id), patch);
+          const now = Date.now();
+          nextState.updatedAt = now;
+          appDb.saveUserState(user.id, nextState, now);
+          broadcastEvent("state", { state: nextState, patch, clientId }, user.id);
+          return Response.json(nextState, { headers: { "Cache-Control": "no-store" } });
         }
 
-        if (req.method === "PUT" || req.method === "POST") {
-          let body: unknown;
+        if (pathname.startsWith("/api/drawings/")) {
+          let docKey: string;
           try {
-            body = await req.json();
+            docKey = decodeURIComponent(pathname.slice("/api/drawings/".length));
           } catch {
-            return new Response("Invalid JSON", { status: 400 });
+            return new Response("Bad Request", { status: 400 });
           }
-          if (!isPlainObject(body)) {
-            return new Response("Invalid body", { status: 400 });
+          if (!docKey) return new Response("Bad Request", { status: 400 });
+
+          if (req.method === "GET") {
+            const strokes = appDb.getUserDrawings(user.id, docKey);
+            return Response.json({ docKey, strokes }, { headers: { "Cache-Control": "no-store" } });
           }
-          const clientId = typeof body.clientId === "string" ? body.clientId : "";
-          if (body.sheet === null) {
-            delete answersStore[docKey];
-            scheduleSaveAnswers();
-            broadcastEvent("answers", { docKey, sheet: null, clientId });
-            return Response.json({ ok: true, sheet: null }, { headers: { "Cache-Control": "no-store" } });
-          }
-          const normalized = normalizeAnswerSheet(body.sheet);
-          if (!normalized) {
-            return new Response("Invalid sheet", { status: 400 });
-          }
-          const mapped = answerKeysStore[docKey];
-          if (mapped && Object.keys(normalized.key).length === 0 && body.clearKey !== true) {
-            normalized.key = { ...mapped.key };
-            if (Object.keys(normalized.responses).length === 0) {
-              normalized.mode = mapped.mode;
-              normalized.startNum = mapped.startNum;
-              normalized.total = mapped.total;
-              normalized.penalty = mapped.penalty;
-            } else {
-              normalized.total = Math.max(normalized.total, mapped.total);
+
+          if (req.method === "PUT" || req.method === "POST") {
+            let body: unknown;
+            try {
+              body = await req.json();
+            } catch {
+              return new Response("Invalid JSON", { status: 400 });
             }
+            if (!isPlainObject(body) || !Array.isArray(body.strokes)) {
+              return new Response("Invalid body", { status: 400 });
+            }
+            const clientId = typeof body.clientId === "string" ? body.clientId : "";
+            appDb.saveUserDrawings(user.id, docKey, body.strokes);
+            console.log(`[sync] PUT drawings [${user.username}] ${docKey}: ${body.strokes.length} traço(s)`);
+            broadcastEvent("drawings", { docKey, strokes: body.strokes, clientId }, user.id);
+            return Response.json({ ok: true, count: body.strokes.length }, { headers: { "Cache-Control": "no-store" } });
           }
-          answersStore[docKey] = normalized;
-          scheduleSaveAnswers();
-          broadcastEvent("answers", { docKey, sheet: normalized, clientId });
-          return Response.json({ ok: true, sheet: normalized }, { headers: { "Cache-Control": "no-store" } });
         }
-      }
 
-      if (pathname.startsWith("/pdfs/")) {
-        const parts = pathname.slice("/pdfs/".length).split("/").filter(Boolean);
-        const target = safeResolve(PDF_ROOT, parts);
-        if (!target) return new Response("Forbidden", { status: 403 });
-        return serveFileWithRanges(req, target);
+        if (pathname === "/api/analytics" && req.method === "GET") {
+          const analytics = await buildAnalyticsPayload(user.id);
+          return Response.json(analytics, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname === "/api/explanations" && req.method === "GET") {
+          const store = getExplanationsStore();
+          const docs = Object.entries(store).map(([docUrl, items]) => ({
+            docUrl,
+            count: isPlainObject(items) ? Object.keys(items).length : 0,
+          }));
+          const totalQuestions = docs.reduce((s, d) => s + d.count, 0);
+          return Response.json({ docs: docs.length, totalQuestions, items: docs }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname.startsWith("/api/explanations/") && req.method === "GET") {
+          let docKey: string;
+          try {
+            docKey = decodeURIComponent(pathname.slice("/api/explanations/".length));
+          } catch {
+            return new Response("Bad Request", { status: 400 });
+          }
+          if (!docKey) return new Response("Bad Request", { status: 400 });
+          const store = getExplanationsStore();
+          const items = isPlainObject(store[docKey]) ? store[docKey] : {};
+          return Response.json({ docKey, items }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname === "/api/answer-keys" && req.method === "GET") {
+          const summary = Object.entries(answerKeysStore).map(([docUrl, v]) => ({
+            docUrl,
+            mode: v.mode,
+            startNum: v.startNum,
+            total: v.total,
+            penalty: v.penalty,
+            source: v.source,
+            section: v.section,
+            method: v.method,
+          }));
+          return Response.json({ count: summary.length, keys: summary }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname.startsWith("/api/answers/")) {
+          let docKey: string;
+          try {
+            docKey = decodeURIComponent(pathname.slice("/api/answers/".length));
+          } catch {
+            return new Response("Bad Request", { status: 400 });
+          }
+          if (!docKey) return new Response("Bad Request", { status: 400 });
+
+          if (req.method === "GET") {
+            const { sheet, mappedKey } = buildMergedAnswerSheet(user.id, docKey);
+            return Response.json({ docKey, sheet, mappedKey }, { headers: { "Cache-Control": "no-store" } });
+          }
+
+          if (req.method === "PUT" || req.method === "POST") {
+            let body: unknown;
+            try {
+              body = await req.json();
+            } catch {
+              return new Response("Invalid JSON", { status: 400 });
+            }
+            if (!isPlainObject(body)) {
+              return new Response("Invalid body", { status: 400 });
+            }
+            const clientId = typeof body.clientId === "string" ? body.clientId : "";
+            if (body.sheet === null) {
+              appDb.saveUserAnswer(user.id, docKey, null);
+              broadcastEvent("answers", { docKey, sheet: null, clientId }, user.id);
+              return Response.json({ ok: true, sheet: null }, { headers: { "Cache-Control": "no-store" } });
+            }
+            const normalized = normalizeAnswerSheet(body.sheet);
+            if (!normalized) {
+              return new Response("Invalid sheet", { status: 400 });
+            }
+            const mapped = answerKeysStore[docKey];
+            if (mapped && Object.keys(normalized.key).length === 0 && body.clearKey !== true) {
+              normalized.key = { ...mapped.key };
+              if (Object.keys(normalized.responses).length === 0) {
+                normalized.mode = mapped.mode;
+                normalized.startNum = mapped.startNum;
+                normalized.total = mapped.total;
+                normalized.penalty = mapped.penalty;
+              } else {
+                normalized.total = Math.max(normalized.total, mapped.total);
+              }
+            }
+            appDb.saveUserAnswer(user.id, docKey, normalized, normalized.updatedAt);
+            broadcastEvent("answers", { docKey, sheet: normalized, clientId }, user.id);
+            return Response.json({ ok: true, sheet: normalized }, { headers: { "Cache-Control": "no-store" } });
+          }
+        }
+
+        if (pathname === "/api/admin/messages" && req.method === "GET") {
+          if (user.role !== "admin") {
+            return Response.json({ error: "Acesso restrito ao administrador." }, { status: 403 });
+          }
+          const messages = appDb.listAccessMessages(100);
+          const pendingCount = appDb.countPendingMessages();
+          return Response.json({ count: messages.length, pendingCount, messages }, { headers: { "Cache-Control": "no-store" } });
+        }
+
+        if (pathname.startsWith("/api/admin/messages/")) {
+          if (user.role !== "admin") {
+            return Response.json({ error: "Acesso restrito ao administrador." }, { status: 403 });
+          }
+          const id = Number(pathname.slice("/api/admin/messages/".length));
+          if (!Number.isInteger(id) || id <= 0) {
+            return Response.json({ error: "ID inválido." }, { status: 400 });
+          }
+          if (req.method === "PATCH") {
+            let body: unknown;
+            try { body = await req.json(); } catch { return Response.json({ error: "JSON inválido." }, { status: 400 }); }
+            const statusRaw = isPlainObject(body) ? body.status : "";
+            const status = statusRaw === "read" || statusRaw === "resolved" || statusRaw === "pending" ? statusRaw : null;
+            if (!status) return Response.json({ error: "Status inválido." }, { status: 400 });
+            const ok = appDb.updateAccessMessageStatus(id, status);
+            if (!ok) return Response.json({ error: "Mensagem não encontrada." }, { status: 404 });
+            return Response.json({ ok: true, pendingCount: appDb.countPendingMessages() }, { headers: { "Cache-Control": "no-store" } });
+          }
+          if (req.method === "DELETE") {
+            const ok = appDb.deleteAccessMessage(id);
+            if (!ok) return Response.json({ error: "Mensagem não encontrada." }, { status: 404 });
+            return Response.json({ ok: true, pendingCount: appDb.countPendingMessages() }, { headers: { "Cache-Control": "no-store" } });
+          }
+        }
+
+        if (pathname.startsWith("/pdfs/")) {
+          const parts = pathname.slice("/pdfs/".length).split("/").filter(Boolean);
+          const target = safeResolve(PDF_ROOT, parts);
+          if (!target) return new Response("Forbidden", { status: 403 });
+          return serveFileWithRanges(req, target);
+        }
+
+        return new Response("Not Found", { status: 404 });
       }
 
       if (pathname.startsWith("/vendor/pdfjs/")) {
@@ -1444,6 +1613,7 @@ function startServer(port: number) {
       return new Response("Not Found", { status: 404 });
     },
   });
+  return serverInstance;
 }
 
 function installSelf() {

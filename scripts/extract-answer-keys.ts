@@ -99,7 +99,8 @@ function parseCebraspe(text: string): Record<string, string> {
   for (let i = 0; i < lines.length - 1; i++) {
     const header = lines[i]!;
     if (!/^\s*(?:Item|Quest[aã]o)\b/i.test(header)) continue;
-    const nums = [...header.matchAll(/\b(\d{1,3})\b/g)].map((m) => parseInt(m[1]!, 10));
+    const cleanedHeader = header.replace(/\b(\d{1,3})[A-Za-z]+\b/g, "$1");
+    const nums = [...cleanedHeader.matchAll(/\b(\d{1,3})\b/g)].map((m) => parseInt(m[1]!, 10));
     if (nums.length === 0) continue;
 
     // Next non-empty line starting with "Gabarito"
@@ -595,10 +596,415 @@ const SPECS: ExamSpec[] = [
     kind: "furb",
     sectionRe: /TECNOLOGIA DA INFORMA[CÇ][AÃ]O/i,
   },
+  // 37 TRT24 2025 FGV
+  {
+    examRel: "37_TRT24_2025_FGV/02_prova_tecnico_judiciario_ti_tipo1.pdf",
+    gabRel: "37_TRT24_2025_FGV/04_gabarito_definitivo_tecnico.pdf",
+    kind: "fgv",
+    sectionRe: /T[eé]cnico Judici[aá]rio\s*[-–—]\s*[AÁ]rea Apoio Especializado\s*[-–—]\s*Tecnologia da Informa[cç][aã]o\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "37_TRT24_2025_FGV/03_prova_analista_judiciario_ti_tipo1.pdf",
+    gabRel: "37_TRT24_2025_FGV/05_gabarito_definitivo_analista.pdf",
+    kind: "fgv",
+    sectionRe: /Analista Judici[aá]rio\s*[-–—]\s*[AÁ]rea Apoio Especializado\s*[-–—]\s*Tecnologia da Informa[cç][aã]o\s*[-–—]\s*1$/i,
+  },
+  // 38 BBTS 2023 FGV
+  {
+    examRel: "38_BBTS_2023_FGV/02_prova_tecnico_atendimento_tipo1.pdf",
+    gabRel: "38_BBTS_2023_FGV/05_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /T[eé]cnico\s*[-–—]\s*Perfil Atendimento\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "38_BBTS_2023_FGV/03_prova_tecnico_interno_tipo1.pdf",
+    gabRel: "38_BBTS_2023_FGV/05_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /T[eé]cnico\s*[-–—]\s*Perfil Interno\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "38_BBTS_2023_FGV/04_prova_analista_tecnologico_tipo1.pdf",
+    gabRel: "38_BBTS_2023_FGV/05_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista\s*[-–—]\s*Perfil Tecnol[oó]gico\s*[-–—]\s*TIPO\s*1/i,
+  },
+  // 39 Dataprev 2024 FGV
+  {
+    examRel: "39_Dataprev_2024_FGV/02_prova_analista_processamento_tipo1.pdf",
+    gabRel: "39_Dataprev_2024_FGV/09_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista de Processamento\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "39_Dataprev_2024_FGV/03_prova_ati_arquitetura_sustentacao_tipo1.pdf",
+    gabRel: "39_Dataprev_2024_FGV/09_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Arquitetura,\s*Engenharia e Sustenta[cç][aã]o Tecnol[oó]gica\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "39_Dataprev_2024_FGV/04_prova_ati_desenvolvimento_software_tipo1.pdf",
+    gabRel: "39_Dataprev_2024_FGV/09_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Desenvolvimento de Software\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "39_Dataprev_2024_FGV/05_prova_ati_inteligencia_informacao_tipo1.pdf",
+    gabRel: "39_Dataprev_2024_FGV/09_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Intelig[eê]ncia da Informa[cç][aã]o\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "39_Dataprev_2024_FGV/06_prova_ati_seguranca_cibernetica_tipo1.pdf",
+    gabRel: "39_Dataprev_2024_FGV/09_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Seguran[cç]a Cibern[eé]tica e Prote[cç][aã]o de Dados\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "39_Dataprev_2024_FGV/07_prova_ati_gestao_servicos_tic_tipo1.pdf",
+    gabRel: "39_Dataprev_2024_FGV/09_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Gest[aã]o de Servi[cç]os de TIC\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "39_Dataprev_2024_FGV/08_prova_ati_analise_negocio_ti_tipo1.pdf",
+    gabRel: "39_Dataprev_2024_FGV/09_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /An[aá]lise de Neg[oó]cio de TI\s*[-–—]\s*TIPO\s*1/i,
+  },
+  // 40 TRT13 2022 FGV
+  {
+    examRel: "40_TRT13_2022_FGV/02_prova_tecnico_judiciario_ti_tipo1.pdf",
+    gabRel: "40_TRT13_2022_FGV/04_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /T[eé]cnico Judici[aá]rio\s*[-–—]\s*Tecnologia da Informa[cç][aã]o\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "40_TRT13_2022_FGV/03_prova_analista_judiciario_ti_tipo1.pdf",
+    gabRel: "40_TRT13_2022_FGV/04_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista Judici[aá]rio\s*[-–—]\s*Tecnologia da Informa[cç][aã]o\s*[-–—]\s*TIPO\s*1/i,
+  },
+  // 41 TCE-PE 2025 FGV
+  {
+    examRel: "41_TCE_PE_2025_FGV/02_prova_analista_controle_externo_ti_tipo1.pdf",
+    gabRel: "41_TCE_PE_2025_FGV/04_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista de Controle Externo\s*[-–—]\s*Tecnologia da Informa[cç][aã]o\s*[-–—]\s*1\s*[-–—]\s*Turno Manh[aã]/i,
+  },
+  {
+    examRel: "41_TCE_PE_2025_FGV/03_prova_auditor_controle_externo_ti_tipo1.pdf",
+    gabRel: "41_TCE_PE_2025_FGV/04_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Auditor de Controle Externo\s*[-–—]\s*Tecnologia da Informa[cç][aã]o\s*[-–—]\s*1\s*[-–—]\s*Turno Manh[aã]/i,
+  },
+  // 42 TCE-GO 2024 FGV (03_prova_analista_ti_tarde_tipo1.pdf é discursiva)
+  {
+    examRel: "42_TCE_GO_2024_FGV/02_prova_analista_ti_manha_tipo1.pdf",
+    gabRel: "42_TCE_GO_2024_FGV/04_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista de Controle Externo\s*[-–—]\s*Tecnologia da Informa[cç][aã]o\s*[-–—]\s*TIPO\s*1/i,
+  },
+  // 43 ALERO 2025 FGV
+  {
+    examRel: "43_ALERO_2025_FGV/02_prova_tecnico_informatica_tipo1.pdf",
+    gabRel: "43_ALERO_2025_FGV/07_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Assistente Legislativo\s*[-–—]\s*T[eé]cnico em Inform[aá]tica\s*[-–—]\s*1\s*[-–—]\s*Turno Manh[aã]/i,
+  },
+  {
+    examRel: "43_ALERO_2025_FGV/03_prova_analista_eng_computacao_tipo1.pdf",
+    gabRel: "43_ALERO_2025_FGV/07_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista Legislativo\s*[-–—]\s*Engenharia de Computa[cç][aã]o\s*[-–—]\s*1\s*[-–—]\s*Turno Tarde/i,
+  },
+  {
+    examRel: "43_ALERO_2025_FGV/04_prova_analista_ti_ads_tipo1.pdf",
+    gabRel: "43_ALERO_2025_FGV/07_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /An[aá]lise e Desenvolvimento de Sistemas\s*[-–—]\s*1\s*[-–—]\s*Turno Tarde/i,
+  },
+  {
+    examRel: "43_ALERO_2025_FGV/05_prova_analista_ti_banco_dados_tipo1.pdf",
+    gabRel: "43_ALERO_2025_FGV/07_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Banco de Dados\s*[-–—]\s*1\s*[-–—]\s*Turno Tarde/i,
+  },
+  {
+    examRel: "43_ALERO_2025_FGV/06_prova_analista_ti_infra_redes_tipo1.pdf",
+    gabRel: "43_ALERO_2025_FGV/07_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Infraestrutura de Redes e Comunica[cç][aã]o\s*[-–—]\s*1\s*[-–—]\s*Turno Tarde/i,
+  },
+  // 44 STN 2024 FGV
+  {
+    examRel: "44_STN_2024_FGV/02_prova_ti_operacao_infra_manha_tipo1.pdf",
+    gabRel: "44_STN_2024_FGV/06_gabarito_definitivo.pdf",
+    kind: "fgv",
+    scopeRe: /APLICADAS NO DIA 07\/07\/2024\s*[-–—]\s*MANH[AÃ]/i,
+    sectionRe: /OPERA[CÇ][AÃ]O E INFRAESTRUTURA\)\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "44_STN_2024_FGV/03_prova_ti_operacao_infra_tarde_tipo1.pdf",
+    gabRel: "44_STN_2024_FGV/06_gabarito_definitivo.pdf",
+    kind: "fgv",
+    scopeRe: /APLICADAS NO DIA 07\/07\/2024\s*[-–—]\s*TARDE/i,
+    sectionRe: /OPERA[CÇ][AÃ]O E INFRAESTRUTURA\)\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "44_STN_2024_FGV/04_prova_ti_transformacao_digital_manha_tipo1.pdf",
+    gabRel: "44_STN_2024_FGV/06_gabarito_definitivo.pdf",
+    kind: "fgv",
+    scopeRe: /APLICADAS NO DIA 07\/07\/2024\s*[-–—]\s*MANH[AÃ]/i,
+    sectionRe: /TRANSFORMA[CÇ][AÃ]O DIGITAL\)\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "44_STN_2024_FGV/05_prova_ti_transformacao_digital_tarde_tipo1.pdf",
+    gabRel: "44_STN_2024_FGV/06_gabarito_definitivo.pdf",
+    kind: "fgv",
+    scopeRe: /APLICADAS NO DIA 07\/07\/2024\s*[-–—]\s*TARDE/i,
+    sectionRe: /TRANSFORMA[CÇ][AÃ]O DIGITAL\)\s*[-–—]\s*TIPO\s*1/i,
+  },
+  // 45 CVM 2024 FGV
+  {
+    examRel: "45_CVM_2024_FGV/02_prova_ciencia_dados_manha_tipo1.pdf",
+    gabRel: "45_CVM_2024_FGV/08_gabarito_definitivo_manha.pdf",
+    kind: "fgv",
+    sectionRe: /Perfil 7\s*[-–—]\s*Ci[eê]ncia de Dados\s*[-–—]\s*Tipo\s*1/i,
+  },
+  {
+    examRel: "45_CVM_2024_FGV/03_prova_ciencia_dados_tarde_tipo1.pdf",
+    gabRel: "45_CVM_2024_FGV/09_gabarito_definitivo_tarde.pdf",
+    kind: "fgv",
+    sectionRe: /Perfil 7\s*[-–—]\s*Ci[eê]ncia de Dados\s*[-–—]\s*Tipo\s*1/i,
+  },
+  {
+    examRel: "45_CVM_2024_FGV/04_prova_ti_sistemas_dev_manha_tipo1.pdf",
+    gabRel: "45_CVM_2024_FGV/08_gabarito_definitivo_manha.pdf",
+    kind: "fgv",
+    sectionRe: /Perfil 8\s*[-–—]\s*TI\s*\/\s*Sistemas e Desenvolvimento\s*[-–—]\s*Tipo\s*1/i,
+  },
+  {
+    examRel: "45_CVM_2024_FGV/05_prova_ti_sistemas_dev_tarde_tipo1.pdf",
+    gabRel: "45_CVM_2024_FGV/09_gabarito_definitivo_tarde.pdf",
+    kind: "fgv",
+    sectionRe: /Perfil 8\s*[-–—]\s*TI\s*\/\s*Sistemas e Desenvolvimento\s*[-–—]\s*Tipo\s*1/i,
+  },
+  {
+    examRel: "45_CVM_2024_FGV/06_prova_ti_infra_seg_manha_tipo1.pdf",
+    gabRel: "45_CVM_2024_FGV/08_gabarito_definitivo_manha.pdf",
+    kind: "fgv",
+    sectionRe: /Perfil 9\s*[-–—]\s*TI\s*\/\s*Infraestrutura e Seguran[cç]a\s*[-–—]\s*Tipo\s*1/i,
+  },
+  {
+    examRel: "45_CVM_2024_FGV/07_prova_ti_infra_seg_tarde_tipo1.pdf",
+    gabRel: "45_CVM_2024_FGV/09_gabarito_definitivo_tarde.pdf",
+    kind: "fgv",
+    sectionRe: /Perfil 9\s*[-–—]\s*TI\s*\/\s*Infraestrutura e Seguran[cç]a\s*[-–—]\s*Tipo\s*1/i,
+  },
+  // 46 ALEMA 2023 FGV
+  {
+    examRel: "46_ALEMA_2023_FGV/02_prova_analista_sistemas_tipo1.pdf",
+    gabRel: "46_ALEMA_2023_FGV/05_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista de Sistemas\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "46_ALEMA_2023_FGV/03_prova_analista_suporte_redes_tipo1.pdf",
+    gabRel: "46_ALEMA_2023_FGV/05_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Analista de Suporte de Rede\s*[-–—]\s*TIPO\s*1/i,
+  },
+  {
+    examRel: "46_ALEMA_2023_FGV/04_prova_programador_sistemas_tipo1.pdf",
+    gabRel: "46_ALEMA_2023_FGV/05_gabarito_definitivo.pdf",
+    kind: "fgv",
+    sectionRe: /Programador de Sistemas\s*[-–—]\s*TIPO\s*1/i,
+  },
+  // 47 TRT10 2025 Cebraspe
+  {
+    examRel: "47_TRT10_2025_Cebraspe/02_prova_analista_ti_basicos.pdf",
+    gabRel: "47_TRT10_2025_Cebraspe/05_gabarito_definitivo_basicos.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "47_TRT10_2025_Cebraspe/03_prova_analista_ti_especificos.pdf",
+    gabRel: "47_TRT10_2025_Cebraspe/06_gabarito_definitivo_especificos.pdf",
+    kind: "cebraspe",
+  },
+  // 48 TRT8 2022 Cebraspe
+  {
+    examRel: "48_TRT8_2022_Cebraspe/02_prova_basicos_nivel_superior.pdf",
+    gabRel: "48_TRT8_2022_Cebraspe/08_gabarito_definitivo_basicos_superior.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "48_TRT8_2022_Cebraspe/03_prova_basicos_nivel_medio.pdf",
+    gabRel: "48_TRT8_2022_Cebraspe/09_gabarito_definitivo_basicos_medio.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "48_TRT8_2022_Cebraspe/04_prova_analista_ti_especificos.pdf",
+    gabRel: "48_TRT8_2022_Cebraspe/10_gabarito_definitivo_analista_ti.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "48_TRT8_2022_Cebraspe/05_prova_tecnico_ti_especificos.pdf",
+    gabRel: "48_TRT8_2022_Cebraspe/11_gabarito_definitivo_tecnico_ti.pdf",
+    kind: "cebraspe",
+  },
+  // 49 TRT7 2017 Cebraspe
+  {
+    examRel: "49_TRT7_2017_Cebraspe/02_prova_conhecimentos_especificos_cargo_6_analista_judiciario_area_apoio_.pdf",
+    gabRel: "49_TRT7_2017_Cebraspe/06_gabarito_conhecimentos_especificos_cargo_6_analista_judiciario_area_apoio_.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "49_TRT7_2017_Cebraspe/03_prova_conhecimentos_especificos_cargo_10_e_judiciario_area_apoio_especi.pdf",
+    gabRel: "49_TRT7_2017_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_10_e_judiciario_area_apoio_especi.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "49_TRT7_2017_Cebraspe/04_prova_conhecimentos_basicos_cargo_6_analista_judiciario_area_apoio_espe.pdf",
+    gabRel: "49_TRT7_2017_Cebraspe/08_gabarito_conhecimentos_basicos_cargo_6_analista_judiciario_area_apoio_espe.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "49_TRT7_2017_Cebraspe/05_prova_conhecimentos_basicos_cargo_10_e_judiciario_area_apoio_especializ.pdf",
+    gabRel: "49_TRT7_2017_Cebraspe/09_gabarito_conhecimentos_basicos_cargo_10_e_judiciario_area_apoio_especializ.pdf",
+    kind: "cebraspe",
+  },
+  // 50 TRF6 2024 Cebraspe
+  {
+    examRel: "50_TRF6_2024_Cebraspe/02_prova_conhecimentos_gerais_somente_para_os_cargos_2_3_13_e_22.pdf",
+    gabRel: "50_TRF6_2024_Cebraspe/09_gabarito_conhecimentos_gerais_somente_para_os_cargos_2_3_13_e_22.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "50_TRF6_2024_Cebraspe/03_prova_conhecimentos_gerais_somente_para_os_cargos_27_e_28.pdf",
+    gabRel: "50_TRF6_2024_Cebraspe/10_gabarito_conhecimentos_gerais_somente_para_os_cargos_27_e_28.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "50_TRF6_2024_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+    gabRel: "50_TRF6_2024_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_2.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "50_TRF6_2024_Cebraspe/05_prova_conhecimentos_especificos_cargo_3.pdf",
+    gabRel: "50_TRF6_2024_Cebraspe/12_gabarito_conhecimentos_especificos_cargo_3.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "50_TRF6_2024_Cebraspe/06_prova_conhecimentos_especificos_cargo_13.pdf",
+    gabRel: "50_TRF6_2024_Cebraspe/13_gabarito_conhecimentos_especificos_cargo_13.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "50_TRF6_2024_Cebraspe/07_prova_conhecimentos_especificos_cargo_22.pdf",
+    gabRel: "50_TRF6_2024_Cebraspe/14_gabarito_conhecimentos_especificos_cargo_22.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "50_TRF6_2024_Cebraspe/08_prova_conhecimentos_especificos_cargo_27.pdf",
+    gabRel: "50_TRF6_2024_Cebraspe/15_gabarito_conhecimentos_especificos_cargo_27.pdf",
+    kind: "cebraspe",
+  },
+  // 51 CNJ 2024 Cebraspe
+  {
+    examRel: "51_CNJ_2024_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_1_ao_5.pdf",
+    gabRel: "51_CNJ_2024_Cebraspe/06_gabarito_conhecimentos_basicos_para_os_cargos_1_ao_5.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "51_CNJ_2024_Cebraspe/03_prova_conhecimentos_basicos_para_o_cargo_8.pdf",
+    gabRel: "51_CNJ_2024_Cebraspe/07_gabarito_conhecimentos_basicos_para_o_cargo_8.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "51_CNJ_2024_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+    gabRel: "51_CNJ_2024_Cebraspe/08_gabarito_conhecimentos_especificos_cargo_2.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "51_CNJ_2024_Cebraspe/05_prova_conhecimentos_especificos_cargo_8.pdf",
+    gabRel: "51_CNJ_2024_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_8.pdf",
+    kind: "cebraspe",
+  },
+  // 52 CNMP 2023 Cebraspe
+  {
+    examRel: "52_CNMP_2023_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_8_e_9.pdf",
+    gabRel: "52_CNMP_2023_Cebraspe/05_gabarito_conhecimentos_basicos_para_os_cargos_8_e_9.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "52_CNMP_2023_Cebraspe/03_prova_conhecimentos_especificos_cargo_8.pdf",
+    gabRel: "52_CNMP_2023_Cebraspe/06_gabarito_conhecimentos_especificos_cargo_8.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "52_CNMP_2023_Cebraspe/04_prova_conhecimentos_especificos_cargo_9.pdf",
+    gabRel: "52_CNMP_2023_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_9.pdf",
+    kind: "cebraspe",
+  },
+  // 53 PF 2025 Cebraspe
+  {
+    examRel: "53_PF_2025_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos_de_perito_criminal_fed.pdf",
+    gabRel: "53_PF_2025_Cebraspe/04_gabarito_conhecimentos_basicos_para_todos_os_cargos_de_perito_criminal_fed.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "53_PF_2025_Cebraspe/03_prova_conhecimentos_especificos_cargo_4.pdf",
+    gabRel: "53_PF_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_4.pdf",
+    kind: "cebraspe",
+  },
+  // 54 TCE-RS 2025 Cebraspe
+  {
+    examRel: "54_TCE_RS_2025_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_1_a_4.pdf",
+    gabRel: "54_TCE_RS_2025_Cebraspe/04_gabarito_conhecimentos_gerais_para_os_cargos_1_a_4.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "54_TCE_RS_2025_Cebraspe/03_prova_conhecimentos_especificos_cargo_4.pdf",
+    gabRel: "54_TCE_RS_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_4.pdf",
+    kind: "cebraspe",
+  },
+  // 55 TCE-MG 2025 Cebraspe
+  {
+    examRel: "55_TCE_MG_2025_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+    gabRel: "55_TCE_MG_2025_Cebraspe/04_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "55_TCE_MG_2025_Cebraspe/03_prova_conhecimentos_especificos_cargo_1.pdf",
+    gabRel: "55_TCE_MG_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_1.pdf",
+    kind: "cebraspe",
+  },
+  // 56 TCE-PR 2024 Cebraspe
+  {
+    examRel: "56_TCE_PR_2024_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+    gabRel: "56_TCE_PR_2024_Cebraspe/04_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "56_TCE_PR_2024_Cebraspe/03_prova_conhecimentos_especificos_cargo_5.pdf",
+    gabRel: "56_TCE_PR_2024_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_5.pdf",
+    kind: "cebraspe",
+  },
+  // 57 TJ-PA 2025 Cebraspe
+  {
+    examRel: "57_TJ_PA_2025_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_3_e_4.pdf",
+    gabRel: "57_TJ_PA_2025_Cebraspe/04_gabarito_conhecimentos_gerais_para_os_cargos_3_e_4.pdf",
+    kind: "cebraspe",
+  },
+  {
+    examRel: "57_TJ_PA_2025_Cebraspe/03_prova_conhecimentos_especificos_cargo_3.pdf",
+    gabRel: "57_TJ_PA_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_3.pdf",
+    kind: "cebraspe",
+  },
 ];
 
 // Special merged exam: 29 SEFAZ CE 2021 Cebraspe (1 PDF contains BASICOS 1-60 + ESPECIFICOS TI 61-140)
-const MERGED_SPECS = [
+const MERGED_SPECS: { examRel: string; gabRels: string[] }[] = [
   {
     examRel: "29_SEFAZ_CE_2021_Cebraspe/AUDITOR FISCAL - TI - SEFAZ - CE - 2021 - OBJETIVA.pdf",
     gabRels: [
@@ -607,6 +1013,17 @@ const MERGED_SPECS = [
     ],
   },
 ];
+
+// Load additional auto-mapped Cebraspe TI specs (folders 58+)
+const EXTRA_SPECS_FILE = path.join(import.meta.dir, "cebraspe-extra-specs.json");
+if (existsSync(EXTRA_SPECS_FILE)) {
+  const extra = JSON.parse(readFileSync(EXTRA_SPECS_FILE, "utf8")) as {
+    specs?: ExamSpec[];
+    mergedSpecs?: { examRel: string; gabRels: string[] }[];
+  };
+  if (Array.isArray(extra.specs)) SPECS.push(...extra.specs);
+  if (Array.isArray(extra.mergedSpecs)) MERGED_SPECS.push(...extra.mergedSpecs);
+}
 
 const textCache = new Map<string, string>();
 const ocrCache = new Map<string, string>();
@@ -715,6 +1132,24 @@ for (const m of MERGED_SPECS) {
     );
   } catch (err) {
     errors.push(`FAIL ${m.examRel}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+// Also load pre-extracted multi-banca verified keys (folders 161+)
+const WEB_EXTRA_KEYS_FILE = path.join(import.meta.dir, "web-extra-keys.json");
+if (existsSync(WEB_EXTRA_KEYS_FILE)) {
+  try {
+    const webExtra = JSON.parse(readFileSync(WEB_EXTRA_KEYS_FILE, "utf8")) as Record<string, MappedAnswerKey>;
+    let webLoaded = 0;
+    for (const [docUrl, entry] of Object.entries(webExtra)) {
+      if (!out[docUrl]) {
+        out[docUrl] = entry;
+        webLoaded++;
+      }
+    }
+    console.log(`Loaded ${webLoaded} additional verified multi-banca keys from ${path.basename(WEB_EXTRA_KEYS_FILE)}`);
+  } catch (err) {
+    errors.push(`FAIL loading ${WEB_EXTRA_KEYS_FILE}: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 

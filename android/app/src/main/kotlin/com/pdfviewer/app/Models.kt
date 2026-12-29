@@ -108,7 +108,7 @@ data class DrawPrefs(
     var penColor: String = "#000000",
     var penWidth: Float = 2.0f,
     var highlighterColor: String = "#fde047",
-    var highlighterWidth: Float = 14.0f,
+    var highlighterWidth: Float = 11.5f,
     var penStyle: String = "fountain",
     var penOnlyMode: Boolean = true
 ) {

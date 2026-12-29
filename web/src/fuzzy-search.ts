@@ -1,4 +1,4 @@
-export function normalizeSearchText(str) {
+export function normalizeSearchText(str: unknown): string {
   return String(str || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -8,7 +8,7 @@ export function normalizeSearchText(str) {
     .trim();
 }
 
-function wordSubsequenceScore(word, token) {
+function wordSubsequenceScore(word: string, token: string): number {
   if (token.length < 2 || token.length > word.length) return -1;
   let ti = 0;
   let gapPenalty = 0;
@@ -34,7 +34,7 @@ function wordSubsequenceScore(word, token) {
  * - Prefers exact/prefix substring matches, falls back to in-word subsequence fuzzy match
  * Returns a positive score when matched, or 0 when not matched.
  */
-export function fuzzyScore(haystack, query) {
+export function fuzzyScore(haystack: unknown, query: unknown): number {
   const normQuery = normalizeSearchText(query);
   if (!normQuery) return 1;
 
@@ -44,7 +44,7 @@ export function fuzzyScore(haystack, query) {
   const tokens = normQuery.split(" ").filter(Boolean);
   if (tokens.length === 0) return 1;
 
-  let words = null;
+  let words: string[] | null = null;
   let totalScore = 0;
 
   for (const tok of tokens) {
@@ -73,6 +73,6 @@ export function fuzzyScore(haystack, query) {
   return totalScore;
 }
 
-export function fuzzyMatch(haystack, query) {
+export function fuzzyMatch(haystack: unknown, query: unknown): boolean {
   return fuzzyScore(haystack, query) > 0;
 }

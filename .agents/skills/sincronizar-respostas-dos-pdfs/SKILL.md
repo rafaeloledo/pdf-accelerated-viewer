@@ -30,6 +30,6 @@ Executa a geração incremental de **Explicação por IA** e **links úteis** ap
    - Usa `pdftotext` para PDFs digitais e faz fallback automático para `pdftoppm` + `tesseract` (OCR em `por`) em PDFs escaneados.
    - Grava atomicamente em `state/explanations.json` (que o servidor recarrega automaticamente via `mtime`).
 3. **Aprofundamento opcional por LLM**:
-   Se o usuário pedir explicação detalhada para questões específicas (ex.: as que ele errou no BI), atualize a entrada correspondente em `state/explanations.json` com `"generatedBy": "llm"` — execuções futuras de `bun run sync:explanations` preservarão essas explicações.
+   Se o usuário pedir explicação detalhada para questões específicas (ex.: as que ele errou no painel Desempenho), atualize a entrada correspondente em `state/explanations.json` com `"generatedBy": "llm"` — execuções futuras de `bun run sync:explanations` preservarão essas explicações.
 4. **Verificar**:
    Confirme no endpoint `GET /api/explanations` a contagem de provas e questões cobertas.

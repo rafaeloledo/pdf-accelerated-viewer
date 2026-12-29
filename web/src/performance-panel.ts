@@ -1,14 +1,209 @@
-import { fuzzyMatch } from "/fuzzy-search.js?v=1";
+import { fuzzyMatch } from "./fuzzy-search.ts";
+import type { AnswerMode, AnswerSubjectTag } from "./types.ts";
 
-const STATUS_META = {
-  hit: { label: "Acertos", short: "Acerto", color: "#34d399" },
-  miss: { label: "Erros", short: "Erro", color: "#fb7185" },
+export type AnalyticsStatus = "hit" | "miss" | "blank" | "nullified" | "ungraded";
+export type TimelineGranularity = "day" | "week";
+export type SubjectSortMode = "pct" | "volume";
+export type ExamDimension = "exam" | "year" | "doc";
+export type PerformanceTableTab = "sheets" | "questions";
+
+export interface AnalyticsItem {
+  docKey: string;
+  title: string;
+  folder: string;
+  exam: string;
+  year: string;
+  banca: string;
+  mode: AnswerMode;
+  q: number;
+  subject: string;
+  response: string | null;
+  answer: string | null;
+  status: AnalyticsStatus;
+  penalty: number;
+  netValue: number;
+  ts: number;
+}
+
+export interface AnalyticsSheet {
+  docKey: string;
+  id: string;
+  title: string;
+  folder: string;
+  exam: string;
+  year: string;
+  banca: string;
+  mode: AnswerMode;
+  startNum: number;
+  total: number;
+  penalty: number;
+  answered: number;
+  keyed: number;
+  hits: number;
+  misses: number;
+  blank: number;
+  nullified: number;
+  pct: number;
+  net: number;
+  updatedAt: number;
+  tags: AnswerSubjectTag[];
+}
+
+export interface AnalyticsDocFacet {
+  docKey: string;
+  title: string;
+  exam: string;
+  banca: string;
+  year: string;
+}
+
+export interface AnalyticsFacets {
+  bancas: string[];
+  years: string[];
+  exams: string[];
+  subjects: string[];
+  docs: AnalyticsDocFacet[];
+}
+
+export interface AnalyticsPayload {
+  generatedAt: number;
+  items: AnalyticsItem[];
+  sheets: AnalyticsSheet[];
+  facets: AnalyticsFacets;
+}
+
+export interface PerformanceFilters {
+  banca: string;
+  year: string;
+  exam: string;
+  subject: string;
+  status: string;
+  period: string;
+  docKey: string;
+  search: string;
+}
+
+export interface PerformancePanelOptions {
+  onOpenDoc?: (docKey: string) => void;
+}
+
+export interface PerformancePanelController {
+  isOpen: () => boolean;
+  toggle: () => void;
+  setOpen: (next: boolean) => void;
+  scheduleRefresh: () => void;
+}
+
+type FilterKey = keyof PerformanceFilters;
+
+interface StatusMetaEntry {
+  label: string;
+  short: string;
+  color: string;
+}
+
+interface AggregatedGroup {
+  key: string;
+  total: number;
+  answered: number;
+  hits: number;
+  misses: number;
+  blank: number;
+  nullified: number;
+  ungraded: number;
+  net: number;
+  gradable: number;
+  pct: number;
+}
+
+interface TimelineBucket {
+  key: string;
+  label: string;
+  total: number;
+  answered: number;
+  hits: number;
+  misses: number;
+  blank: number;
+  gradable: number;
+  pct: number | null;
+}
+
+interface TimelinePoint {
+  x: number;
+  y: number;
+  b: TimelineBucket;
+}
+
+interface HorizontalBarOptions {
+  filterKey: FilterKey;
+  activeVal: string;
+  maxRows?: number;
+  labelFn?: (g: AggregatedGroup) => string;
+  emptyText?: string;
+}
+
+interface SheetTableRow {
+  docKey: string;
+  title: string;
+  exam: string;
+  banca: string;
+  year: string;
+  answered: number;
+  hits: number;
+  misses: number;
+  blank: number;
+  nullified: number;
+  net: number;
+  updatedAt: number;
+  gradable: number;
+  pct: number;
+}
+
+type SheetSortCol =
+  | "title"
+  | "exam"
+  | "banca"
+  | "year"
+  | "answered"
+  | "hits"
+  | "misses"
+  | "blank"
+  | "pct"
+  | "net"
+  | "updatedAt";
+
+type QuestionSortCol =
+  | "q"
+  | "title"
+  | "banca"
+  | "subject"
+  | "response"
+  | "answer"
+  | "status"
+  | "ts";
+
+interface SortState<TCol extends string> {
+  col: TCol;
+  dir: 1 | -1;
+}
+
+const STATUS_META: Record<AnalyticsStatus, StatusMetaEntry> = {
+  hit: { label: "Acertos", short: "Acerto", color: "#e2e8f0" },
+  miss: { label: "Erros", short: "Erro", color: "#475569" },
   blank: { label: "Em branco", short: "Branco", color: "#94a3b8" },
-  nullified: { label: "Anuladas", short: "Anulada", color: "#fbbf24" },
-  ungraded: { label: "Sem gabarito", short: "S/ gab.", color: "#60a5fa" },
+  nullified: { label: "Anuladas", short: "Anulada", color: "#cbd5e1" },
+  ungraded: { label: "Sem gabarito", short: "S/ gab.", color: "#64748b" },
 };
 
-function escapeHtml(str) {
+function isAnalyticsStatus(value: string): value is AnalyticsStatus {
+  return Object.prototype.hasOwnProperty.call(STATUS_META, value);
+}
+
+function getEl<T extends HTMLElement>(id: string): T | null {
+  return document.getElementById(id) as T | null;
+}
+
+function escapeHtml(str: unknown): string {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -16,16 +211,16 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function fmtNum(n) {
+function fmtNum(n: number): string {
   if (Math.abs(n - Math.round(n)) < 1e-6) return String(Math.round(n));
   return n.toFixed(2).replace(/\.?0+$/, "").replace(".", ",");
 }
 
-function fmtPct(n) {
+function fmtPct(n: number): string {
   return `${n.toFixed(1).replace(".", ",")}%`;
 }
 
-function fmtDateShort(ts) {
+function fmtDateShort(ts: number): string {
   if (!ts) return "—";
   const d = new Date(ts);
   const dd = String(d.getDate()).padStart(2, "0");
@@ -33,7 +228,7 @@ function fmtDateShort(ts) {
   return `${dd}/${mm}`;
 }
 
-function fmtDateFull(ts) {
+function fmtDateFull(ts: number): string {
   if (!ts) return "—";
   const d = new Date(ts);
   const dd = String(d.getDate()).padStart(2, "0");
@@ -42,12 +237,12 @@ function fmtDateFull(ts) {
   return `${dd}/${mm}/${yy}`;
 }
 
-function dayKey(ts) {
+function dayKey(ts: number): string {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function weekKey(ts) {
+function weekKey(ts: number): string {
   const d = new Date(ts);
   const day = d.getDay();
   const diff = (day === 0 ? -6 : 1) - day; // Monday start
@@ -55,25 +250,37 @@ function weekKey(ts) {
   return dayKey(mon.getTime());
 }
 
-function labelFromKey(key, gran) {
-  const [y, m, d] = key.split("-");
+function labelFromKey(key: string, gran: TimelineGranularity): string {
+  const [, m = "", d = ""] = key.split("-");
   return gran === "week" ? `Sem. ${d}/${m}` : `${d}/${m}`;
 }
 
-function pctColor(pct, gradable) {
+function pctColor(pct: number, gradable: number | boolean): string {
   if (!gradable) return "#64748b";
-  if (pct >= 75) return "#34d399";
-  if (pct >= 50) return "#fbbf24";
-  return "#fb7185";
+  if (pct >= 75) return "#f1f5f9";
+  if (pct >= 50) return "#cbd5e1";
+  return "#94a3b8";
 }
 
-function aggregateGroup(rows, keyFn) {
-  const map = new Map();
+function aggregateGroup(rows: AnalyticsItem[], keyFn: (row: AnalyticsItem) => string): AggregatedGroup[] {
+  const map = new Map<string, AggregatedGroup>();
   for (const r of rows) {
     const k = keyFn(r);
     let g = map.get(k);
     if (!g) {
-      g = { key: k, total: 0, answered: 0, hits: 0, misses: 0, blank: 0, nullified: 0, ungraded: 0, net: 0 };
+      g = {
+        key: k,
+        total: 0,
+        answered: 0,
+        hits: 0,
+        misses: 0,
+        blank: 0,
+        nullified: 0,
+        ungraded: 0,
+        net: 0,
+        gradable: 0,
+        pct: 0,
+      };
       map.set(k, g);
     }
     g.total++;
@@ -85,7 +292,7 @@ function aggregateGroup(rows, keyFn) {
     else g.ungraded++;
     g.net += r.netValue || 0;
   }
-  const out = [];
+  const out: AggregatedGroup[] = [];
   for (const g of map.values()) {
     g.gradable = g.hits + g.misses + g.blank;
     g.pct = g.gradable > 0 ? (g.hits / g.gradable) * 100 : 0;
@@ -94,13 +301,13 @@ function aggregateGroup(rows, keyFn) {
   return out;
 }
 
-function csvCell(v) {
+function csvCell(v: unknown): string {
   const s = String(v ?? "");
   if (/[",\n\r;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
 
-function triggerDownload(filename, content, mime) {
+function triggerDownload(filename: string, content: string, mime: string): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -112,76 +319,83 @@ function triggerDownload(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function createBiDashboardController({ onOpenDoc }) {
-  const modal = document.getElementById("bi-modal");
-  const btnOpen = document.getElementById("btn-bi-toggle");
-  const btnClose = document.getElementById("btn-bi-close");
-  const btnRefresh = document.getElementById("btn-bi-refresh");
-  const btnClearFilters = document.getElementById("btn-bi-clear-filters");
-  const btnExportCsv = document.getElementById("btn-bi-export-csv");
-  const btnExportJson = document.getElementById("btn-bi-export-json");
+export function createPerformancePanelController(
+  { onOpenDoc }: PerformancePanelOptions = {}
+): PerformancePanelController {
+  const modal = getEl<HTMLDivElement>("perf-modal");
+  const btnOpen = getEl<HTMLButtonElement>("btn-perf-toggle");
+  const btnClose = getEl<HTMLButtonElement>("btn-perf-close");
+  const btnRefresh = getEl<HTMLButtonElement>("btn-perf-refresh");
+  const btnClearFilters = getEl<HTMLButtonElement>("btn-perf-clear-filters");
+  const btnExportCsv = getEl<HTMLButtonElement>("btn-perf-export-csv");
+  const btnExportJson = getEl<HTMLButtonElement>("btn-perf-export-json");
 
-  const filterCountBadge = document.getElementById("bi-filter-count");
-  const activeChipsEl = document.getElementById("bi-active-chips");
-  const subtitleEl = document.getElementById("bi-subtitle");
-  const emptyEl = document.getElementById("bi-empty");
-  const contentEl = document.getElementById("bi-content");
-  const tooltipEl = document.getElementById("bi-tooltip");
+  const filterCountBadge = getEl<HTMLElement>("perf-filter-count");
+  const activeChipsEl = getEl<HTMLElement>("perf-active-chips");
+  const subtitleEl = getEl<HTMLElement>("perf-subtitle");
+  const emptyEl = getEl<HTMLElement>("perf-empty");
+  const contentEl = getEl<HTMLElement>("perf-content");
+  const tooltipEl = getEl<HTMLElement>("perf-tooltip");
 
   // Slicers
-  const selBanca = document.getElementById("bi-filter-banca");
-  const selYear = document.getElementById("bi-filter-year");
-  const selExam = document.getElementById("bi-filter-exam");
-  const selSubject = document.getElementById("bi-filter-subject");
-  const selStatus = document.getElementById("bi-filter-status");
-  const selPeriod = document.getElementById("bi-filter-period");
-  const selDoc = document.getElementById("bi-filter-doc");
-  const inpSearch = document.getElementById("bi-filter-search");
+  const selBanca = getEl<HTMLSelectElement>("perf-filter-banca");
+  const selYear = getEl<HTMLSelectElement>("perf-filter-year");
+  const selExam = getEl<HTMLSelectElement>("perf-filter-exam");
+  const selSubject = getEl<HTMLSelectElement>("perf-filter-subject");
+  const selStatus = getEl<HTMLSelectElement>("perf-filter-status");
+  const selPeriod = getEl<HTMLSelectElement>("perf-filter-period");
+  const selDoc = getEl<HTMLSelectElement>("perf-filter-doc");
+  const inpSearch = getEl<HTMLInputElement>("perf-filter-search");
 
   // KPIs
-  const kpiAnswered = document.getElementById("bi-kpi-answered");
-  const kpiAnsweredSub = document.getElementById("bi-kpi-answered-sub");
-  const kpiHits = document.getElementById("bi-kpi-hits");
-  const kpiHitsSub = document.getElementById("bi-kpi-hits-sub");
-  const kpiMisses = document.getElementById("bi-kpi-misses");
-  const kpiMissesSub = document.getElementById("bi-kpi-misses-sub");
-  const kpiBlank = document.getElementById("bi-kpi-blank");
-  const kpiBlankSub = document.getElementById("bi-kpi-blank-sub");
-  const kpiPct = document.getElementById("bi-kpi-pct");
-  const kpiPctSub = document.getElementById("bi-kpi-pct-sub");
-  const kpiNet = document.getElementById("bi-kpi-net");
-  const kpiNetSub = document.getElementById("bi-kpi-net-sub");
+  const kpiAnswered = getEl<HTMLElement>("perf-kpi-answered");
+  const kpiAnsweredSub = getEl<HTMLElement>("perf-kpi-answered-sub");
+  const kpiHits = getEl<HTMLElement>("perf-kpi-hits");
+  const kpiHitsSub = getEl<HTMLElement>("perf-kpi-hits-sub");
+  const kpiMisses = getEl<HTMLElement>("perf-kpi-misses");
+  const kpiMissesSub = getEl<HTMLElement>("perf-kpi-misses-sub");
+  const kpiBlank = getEl<HTMLElement>("perf-kpi-blank");
+  const kpiBlankSub = getEl<HTMLElement>("perf-kpi-blank-sub");
+  const kpiPct = getEl<HTMLElement>("perf-kpi-pct");
+  const kpiPctSub = getEl<HTMLElement>("perf-kpi-pct-sub");
+  const kpiNet = getEl<HTMLElement>("perf-kpi-net");
+  const kpiNetSub = getEl<HTMLElement>("perf-kpi-net-sub");
 
   // Charts
-  const timelineChartEl = document.getElementById("bi-chart-timeline");
-  const donutChartEl = document.getElementById("bi-chart-donut");
-  const donutLegendEl = document.getElementById("bi-donut-legend");
-  const bancaChartEl = document.getElementById("bi-chart-banca");
-  const subjectChartEl = document.getElementById("bi-chart-subject");
-  const examChartEl = document.getElementById("bi-chart-exam");
+  const timelineChartEl = getEl<HTMLElement>("perf-chart-timeline");
+  const donutChartEl = getEl<HTMLElement>("perf-chart-donut");
+  const donutLegendEl = getEl<HTMLElement>("perf-donut-legend");
+  const bancaChartEl = getEl<HTMLElement>("perf-chart-banca");
+  const subjectChartEl = getEl<HTMLElement>("perf-chart-subject");
+  const examChartEl = getEl<HTMLElement>("perf-chart-exam");
 
-  const timelineGranWrap = document.getElementById("bi-timeline-gran");
-  const subjectSortWrap = document.getElementById("bi-subject-sort");
-  const examDimWrap = document.getElementById("bi-exam-dim");
+  const timelineGranWrap = getEl<HTMLElement>("perf-timeline-gran");
+  const subjectSortWrap = getEl<HTMLElement>("perf-subject-sort");
+  const examDimWrap = getEl<HTMLElement>("perf-exam-dim");
 
   // Table
-  const tableTabsWrap = document.getElementById("bi-table-tabs");
-  const tableContainer = document.getElementById("bi-table-container");
-  const tableFooter = document.getElementById("bi-table-footer");
+  const tableTabsWrap = getEl<HTMLElement>("perf-table-tabs");
+  const tableContainer = getEl<HTMLElement>("perf-table-container");
+  const tableFooter = getEl<HTMLElement>("perf-table-footer");
 
   let isOpen = false;
-  let data = { generatedAt: 0, items: [], sheets: [], facets: { bancas: [], years: [], exams: [], subjects: [], docs: [] } };
-  let filters = defaultFilters();
-  let timelineGran = "day"; // "day" | "week"
-  let subjectSort = "pct";  // "pct" | "volume"
-  let examDim = "exam";     // "exam" | "year" | "doc"
-  let tableTab = "sheets";  // "sheets" | "questions"
-  let sheetSort = { col: "updatedAt", dir: -1 };
-  let qSort = { col: "ts", dir: -1 };
+  let data: AnalyticsPayload = {
+    generatedAt: 0,
+    items: [],
+    sheets: [],
+    facets: { bancas: [], years: [], exams: [], subjects: [], docs: [] },
+  };
+  let filters: PerformanceFilters = defaultFilters();
+  let timelineGran: TimelineGranularity = "day";
+  let subjectSort: SubjectSortMode = "pct";
+  let examDim: ExamDimension = "exam";
+  let tableTab: PerformanceTableTab = "sheets";
+  let sheetSort: SortState<SheetSortCol> = { col: "updatedAt", dir: -1 };
+  let qSort: SortState<QuestionSortCol> = { col: "ts", dir: -1 };
   let qLimit = 100;
-  let refreshTimer = null;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function defaultFilters() {
+  function defaultFilters(): PerformanceFilters {
     return {
       banca: "",
       year: "",
@@ -194,8 +408,8 @@ export function createBiDashboardController({ onOpenDoc }) {
     };
   }
 
-  function showTooltip(ev, html) {
-    if (!tooltipEl) return;
+  function showTooltip(ev: MouseEvent, html: string): void {
+    if (!tooltipEl || !modal) return;
     tooltipEl.innerHTML = html;
     tooltipEl.classList.remove("hidden");
     const pad = 14;
@@ -206,30 +420,38 @@ export function createBiDashboardController({ onOpenDoc }) {
     tooltipEl.style.top = `${Math.max(8, Math.min(y, rect.height - tooltipEl.offsetHeight - 12))}px`;
   }
 
-  function hideTooltip() {
+  function hideTooltip(): void {
     tooltipEl?.classList.add("hidden");
   }
 
-  function bindTooltip(el, html) {
-    el.addEventListener("pointerenter", (ev) => showTooltip(ev, html));
-    el.addEventListener("pointermove", (ev) => showTooltip(ev, html));
+  function bindTooltip(el: Element, html: string): void {
+    const onPointer = (ev: Event): void => {
+      if (ev instanceof MouseEvent) showTooltip(ev, html);
+    };
+    el.addEventListener("pointerenter", onPointer);
+    el.addEventListener("pointermove", onPointer);
     el.addEventListener("pointerleave", hideTooltip);
   }
 
-  function toggleFilter(key, val) {
+  function toggleFilter(key: FilterKey, val: string): void {
     filters[key] = filters[key] === val ? "" : val;
     qLimit = 100;
     syncSlicersUi();
     render();
   }
 
-  function activeFilterEntries() {
-    const out = [];
+  function activeFilterEntries(): Array<[FilterKey, string]> {
+    const out: Array<[FilterKey, string]> = [];
     if (filters.banca) out.push(["banca", `Banca: ${filters.banca}`]);
     if (filters.year) out.push(["year", `Ano: ${filters.year}`]);
     if (filters.exam) out.push(["exam", `Concurso: ${filters.exam}`]);
     if (filters.subject) out.push(["subject", `Matéria: ${filters.subject}`]);
-    if (filters.status) out.push(["status", `Status: ${STATUS_META[filters.status]?.label || filters.status}`]);
+    if (filters.status) {
+      const statusLabel = isAnalyticsStatus(filters.status)
+        ? STATUS_META[filters.status].label
+        : filters.status;
+      out.push(["status", `Status: ${statusLabel}`]);
+    }
     if (filters.period !== "all") out.push(["period", `Período: ${filters.period}d`]);
     if (filters.docKey) {
       const doc = data.facets.docs.find((d) => d.docKey === filters.docKey);
@@ -239,7 +461,13 @@ export function createBiDashboardController({ onOpenDoc }) {
     return out;
   }
 
-  function populateSelect(sel, values, allLabel, currentVal, labelFn = (v) => v) {
+  function populateSelect(
+    sel: HTMLSelectElement | null,
+    values: string[],
+    allLabel: string,
+    currentVal: string,
+    labelFn: (v: string) => string = (v) => v
+  ): void {
     if (!sel) return;
     const prev = currentVal;
     sel.innerHTML = "";
@@ -256,7 +484,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     sel.value = values.includes(prev) ? prev : "";
   }
 
-  function syncSlicersUi() {
+  function syncSlicersUi(): void {
     populateSelect(selBanca, data.facets.bancas, "Todas bancas", filters.banca);
     populateSelect(selYear, data.facets.years, "Todos anos", filters.year);
     populateSelect(selExam, data.facets.exams, "Todos concursos", filters.exam);
@@ -285,7 +513,7 @@ export function createBiDashboardController({ onOpenDoc }) {
       for (const [k, label] of entries) {
         const chip = document.createElement("button");
         chip.type = "button";
-        chip.className = "bi-active-chip";
+        chip.className = "perf-active-chip";
         chip.innerHTML = `${escapeHtml(label)} <span>×</span>`;
         chip.addEventListener("click", () => {
           filters[k] = k === "period" ? "all" : "";
@@ -298,7 +526,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     }
   }
 
-  function getFilteredItems() {
+  function getFilteredItems(): AnalyticsItem[] {
     const q = filters.search.trim().toLowerCase();
     const minTs = filters.period === "all" ? 0 : Date.now() - Number(filters.period) * 86400_000;
     return data.items.filter((it) => {
@@ -317,7 +545,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     });
   }
 
-  function renderKpis(rows) {
+  function renderKpis(rows: AnalyticsItem[]): void {
     let answered = 0;
     let hits = 0;
     let misses = 0;
@@ -325,7 +553,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     let nullified = 0;
     let ungraded = 0;
     let net = 0;
-    const docs = new Set();
+    const docs = new Set<string>();
 
     for (const r of rows) {
       docs.add(r.docKey);
@@ -342,40 +570,63 @@ export function createBiDashboardController({ onOpenDoc }) {
     const pct = gradable > 0 ? (hits / gradable) * 100 : 0;
     const hitOverAns = hits + misses > 0 ? (hits / (hits + misses)) * 100 : 0;
 
-    kpiAnswered.textContent = String(answered);
-    kpiAnsweredSub.textContent = `${docs.size} prova${docs.size === 1 ? "" : "s"} • ${rows.length} reg.`;
+    if (kpiAnswered) kpiAnswered.textContent = String(answered);
+    if (kpiAnsweredSub) {
+      kpiAnsweredSub.textContent = `${docs.size} prova${docs.size === 1 ? "" : "s"} • ${rows.length} reg.`;
+    }
 
-    kpiHits.textContent = String(hits);
-    kpiHitsSub.textContent = hits + misses > 0 ? `${fmtPct(hitOverAns)} das resp. corr.` : "sem correção";
+    if (kpiHits) kpiHits.textContent = String(hits);
+    if (kpiHitsSub) {
+      kpiHitsSub.textContent = hits + misses > 0 ? `${fmtPct(hitOverAns)} das resp. corr.` : "sem correção";
+    }
 
-    kpiMisses.textContent = String(misses);
-    kpiMissesSub.textContent = gradable > 0 ? `${fmtPct((misses / gradable) * 100)} do gabarito` : "—";
+    if (kpiMisses) kpiMisses.textContent = String(misses);
+    if (kpiMissesSub) {
+      kpiMissesSub.textContent = gradable > 0 ? `${fmtPct((misses / gradable) * 100)} do gabarito` : "—";
+    }
 
-    kpiBlank.textContent = String(blank);
-    kpiBlankSub.textContent = nullified > 0 ? `+ ${nullified} anulada${nullified === 1 ? "" : "s"}` : "não marcadas";
+    if (kpiBlank) kpiBlank.textContent = String(blank);
+    if (kpiBlankSub) {
+      kpiBlankSub.textContent = nullified > 0 ? `+ ${nullified} anulada${nullified === 1 ? "" : "s"}` : "não marcadas";
+    }
 
-    kpiPct.textContent = gradable > 0 ? fmtPct(pct) : "—";
-    kpiPct.style.color = gradable > 0 ? pctColor(pct, true) : "";
-    kpiPctSub.textContent = ungraded > 0 ? `${gradable} corrig. (${ungraded} s/ gab.)` : `sobre ${gradable} corrig.`;
+    if (kpiPct) {
+      kpiPct.textContent = gradable > 0 ? fmtPct(pct) : "—";
+      kpiPct.style.color = "";
+    }
+    if (kpiPctSub) {
+      kpiPctSub.textContent = ungraded > 0 ? `${gradable} corrig. (${ungraded} s/ gab.)` : `sobre ${gradable} corrig.`;
+    }
 
-    kpiNet.textContent = gradable > 0 ? fmtNum(net) : "—";
-    kpiNetSub.textContent = "acertos − (erros × penal.)";
+    if (kpiNet) kpiNet.textContent = gradable > 0 ? fmtNum(net) : "—";
+    if (kpiNetSub) kpiNetSub.textContent = "acertos − (erros × penal.)";
   }
 
-  function renderTimeline(rows) {
+  function renderTimeline(rows: AnalyticsItem[]): void {
+    if (!timelineChartEl) return;
     timelineChartEl.innerHTML = "";
     const withTs = rows.filter((r) => r.ts > 0);
     if (withTs.length === 0) {
-      timelineChartEl.innerHTML = `<div class="bi-chart-empty muted">Sem registros com data para o filtro atual.</div>`;
+      timelineChartEl.innerHTML = `<div class="perf-chart-empty muted">Sem registros com data para o filtro atual.</div>`;
       return;
     }
 
-    const bucketMap = new Map();
+    const bucketMap = new Map<string, TimelineBucket>();
     for (const r of withTs) {
       const k = timelineGran === "week" ? weekKey(r.ts) : dayKey(r.ts);
       let b = bucketMap.get(k);
       if (!b) {
-        b = { key: k, label: labelFromKey(k, timelineGran), total: 0, answered: 0, hits: 0, misses: 0, blank: 0 };
+        b = {
+          key: k,
+          label: labelFromKey(k, timelineGran),
+          total: 0,
+          answered: 0,
+          hits: 0,
+          misses: 0,
+          blank: 0,
+          gradable: 0,
+          pct: null,
+        };
         bucketMap.set(k, b);
       }
       b.total++;
@@ -403,7 +654,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.setAttribute("class", "bi-svg-timeline");
+    svg.setAttribute("class", "perf-svg-timeline");
 
     // Horizontal grid lines (0%, 25%, 50%, 75%, 100%)
     for (let i = 0; i <= 4; i++) {
@@ -438,7 +689,7 @@ export function createBiDashboardController({ onOpenDoc }) {
 
     const step = plotW / Math.max(1, buckets.length);
     const barW = Math.max(6, Math.min(34, step * 0.56));
-    const linePts = [];
+    const linePts: TimelinePoint[] = [];
 
     buckets.forEach((b, idx) => {
       const cx = padL + step * idx + step / 2;
@@ -453,7 +704,7 @@ export function createBiDashboardController({ onOpenDoc }) {
       rect.setAttribute("height", String(Math.max(2, bh)));
       rect.setAttribute("rx", "4");
       rect.setAttribute("fill", "rgba(56,189,248,0.45)");
-      rect.setAttribute("class", "bi-bar-rect");
+      rect.setAttribute("class", "perf-bar-rect");
       svg.appendChild(rect);
 
       // Hits sub-bar overlay
@@ -498,8 +749,8 @@ export function createBiDashboardController({ onOpenDoc }) {
         hitZone,
         `<strong>${escapeHtml(b.label)}</strong><br>` +
           `Respondidas: <b>${b.answered}</b> (reg: ${b.total})<br>` +
-          `Acertos: <b style="color:#34d399">${b.hits}</b> • Erros: <b style="color:#fb7185">${b.misses}</b>` +
-          (b.pct !== null ? `<br>Taxa: <b style="color:#7dd3fc">${fmtPct(b.pct)}</b>` : "")
+          `Acertos: <b>${b.hits}</b> • Erros: <b>${b.misses}</b>` +
+          (b.pct !== null ? `<br>Taxa: <b>${fmtPct(b.pct)}</b>` : "")
       );
       svg.appendChild(hitZone);
     });
@@ -509,7 +760,7 @@ export function createBiDashboardController({ onOpenDoc }) {
       const path = document.createElementNS(svgNS, "path");
       path.setAttribute("d", d);
       path.setAttribute("fill", "none");
-      path.setAttribute("stroke", "#a78bfa");
+      path.setAttribute("stroke", "#e2e8f0");
       path.setAttribute("stroke-width", "2.4");
       path.setAttribute("stroke-linejoin", "round");
       path.setAttribute("stroke-linecap", "round");
@@ -523,7 +774,7 @@ export function createBiDashboardController({ onOpenDoc }) {
       dot.setAttribute("cy", p.y.toFixed(1));
       dot.setAttribute("r", "4");
       dot.setAttribute("fill", "#0f141d");
-      dot.setAttribute("stroke", "#a78bfa");
+      dot.setAttribute("stroke", "#e2e8f0");
       dot.setAttribute("stroke-width", "2");
       dot.style.pointerEvents = "none";
       svg.appendChild(dot);
@@ -532,14 +783,25 @@ export function createBiDashboardController({ onOpenDoc }) {
     timelineChartEl.appendChild(svg);
   }
 
-  function renderDonut(rows) {
+  function renderDonut(rows: AnalyticsItem[]): void {
+    if (!donutChartEl || !donutLegendEl) return;
     donutChartEl.innerHTML = "";
     donutLegendEl.innerHTML = "";
-    const counts = { hit: 0, miss: 0, blank: 0, nullified: 0, ungraded: 0 };
-    for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1;
+    const counts: Record<AnalyticsStatus, number> = {
+      hit: 0,
+      miss: 0,
+      blank: 0,
+      nullified: 0,
+      ungraded: 0,
+    };
+    for (const r of rows) {
+      if (isAnalyticsStatus(r.status)) {
+        counts[r.status] = counts[r.status] + 1;
+      }
+    }
     const total = rows.length;
     if (total === 0) {
-      donutChartEl.innerHTML = `<div class="bi-chart-empty muted">Sem dados</div>`;
+      donutChartEl.innerHTML = `<div class="perf-chart-empty muted">Sem dados</div>`;
       return;
     }
 
@@ -552,10 +814,10 @@ export function createBiDashboardController({ onOpenDoc }) {
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
     svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
-    svg.setAttribute("class", "bi-svg-donut");
+    svg.setAttribute("class", "perf-svg-donut");
 
     let offset = 0;
-    const order = ["hit", "miss", "blank", "nullified", "ungraded"];
+    const order: AnalyticsStatus[] = ["hit", "miss", "blank", "nullified", "ungraded"];
     for (const st of order) {
       const val = counts[st];
       if (!val) continue;
@@ -573,17 +835,20 @@ export function createBiDashboardController({ onOpenDoc }) {
       circle.setAttribute("stroke-dasharray", `${dash.toFixed(2)} ${circ.toFixed(2)}`);
       circle.setAttribute("stroke-dashoffset", String((-offset).toFixed(2)));
       circle.setAttribute("transform", `rotate(-90 ${cx} ${cy})`);
-      circle.setAttribute("class", `bi-donut-slice${filters.status === st ? " is-active" : ""}`);
+      circle.setAttribute("class", `perf-donut-slice${filters.status === st ? " is-active" : ""}`);
       circle.style.opacity = filters.status && filters.status !== st ? "0.3" : "1";
-      bindTooltip(circle, `<strong>${meta.label}</strong>: ${val} (${fmtPct(frac * 100)})<br><span class="muted">Clique para filtrar</span>`);
+      bindTooltip(
+        circle,
+        `<strong>${meta.label}</strong>: ${val} (${fmtPct(frac * 100)})<br><span class="muted">Clique para filtrar</span>`
+      );
       circle.addEventListener("click", () => toggleFilter("status", st));
       svg.appendChild(circle);
       offset += dash;
 
       const leg = document.createElement("button");
       leg.type = "button";
-      leg.className = `bi-legend-item${filters.status === st ? " active" : ""}`;
-      leg.innerHTML = `<span class="bi-legend-dot" style="background:${meta.color}"></span><span class="bi-legend-label">${meta.label}</span><strong>${val}</strong><span class="muted">${fmtPct(frac * 100)}</span>`;
+      leg.className = `perf-legend-item${filters.status === st ? " active" : ""}`;
+      leg.innerHTML = `<span class="perf-legend-dot" style="background:${meta.color}"></span><span class="perf-legend-label">${meta.label}</span><strong>${val}</strong><span class="muted">${fmtPct(frac * 100)}</span>`;
       leg.addEventListener("click", () => toggleFilter("status", st));
       donutLegendEl.appendChild(leg);
     }
@@ -614,10 +879,21 @@ export function createBiDashboardController({ onOpenDoc }) {
     donutChartEl.appendChild(svg);
   }
 
-  function renderHorizontalBars(container, groups, { filterKey, activeVal, maxRows = 12, labelFn = (g) => g.key, emptyText = "Sem dados" }) {
+  function renderHorizontalBars(
+    container: HTMLElement | null,
+    groups: AggregatedGroup[],
+    {
+      filterKey,
+      activeVal,
+      maxRows = 12,
+      labelFn = (g) => g.key,
+      emptyText = "Sem dados",
+    }: HorizontalBarOptions
+  ): void {
+    if (!container) return;
     container.innerHTML = "";
     if (groups.length === 0) {
-      container.innerHTML = `<div class="bi-chart-empty muted">${escapeHtml(emptyText)}</div>`;
+      container.innerHTML = `<div class="perf-chart-empty muted">${escapeHtml(emptyText)}</div>`;
       return;
     }
 
@@ -628,7 +904,7 @@ export function createBiDashboardController({ onOpenDoc }) {
       row.type = "button";
       const isSelected = Boolean(activeVal && activeVal === g.key);
       const dimmed = Boolean(activeVal && activeVal !== g.key);
-      row.className = `bi-hbar-row${isSelected ? " active" : ""}${dimmed ? " dimmed" : ""}`;
+      row.className = `perf-hbar-row${isSelected ? " active" : ""}${dimmed ? " dimmed" : ""}`;
 
       const lbl = labelFn(g);
       const col = pctColor(g.pct, g.gradable);
@@ -636,18 +912,18 @@ export function createBiDashboardController({ onOpenDoc }) {
       const rightTxt = g.gradable > 0 ? `${fmtPct(g.pct)} (${g.hits}/${g.gradable})` : `${g.answered} resp.`;
 
       row.innerHTML = `
-        <div class="bi-hbar-top">
-          <span class="bi-hbar-label" title="${escapeHtml(lbl)}">${escapeHtml(lbl)}</span>
-          <span class="bi-hbar-val" style="color:${g.gradable > 0 ? col : "#94a3b8"}">${escapeHtml(rightTxt)}</span>
+        <div class="perf-hbar-top">
+          <span class="perf-hbar-label" title="${escapeHtml(lbl)}">${escapeHtml(lbl)}</span>
+          <span class="perf-hbar-val" style="color:${g.gradable > 0 ? col : "#94a3b8"}">${escapeHtml(rightTxt)}</span>
         </div>
-        <div class="bi-hbar-track">
-          <div class="bi-hbar-fill" style="width:${barPct.toFixed(1)}%;background:${col}"></div>
+        <div class="perf-hbar-track">
+          <div class="perf-hbar-fill" style="width:${barPct.toFixed(1)}%;background:${col}"></div>
         </div>
       `;
       bindTooltip(
         row,
         `<strong>${escapeHtml(lbl)}</strong><br>` +
-          `Acertos: <b style="color:#34d399">${g.hits}</b> • Erros: <b style="color:#fb7185">${g.misses}</b> • Branco: <b>${g.blank}</b><br>` +
+          `Acertos: <b>${g.hits}</b> • Erros: <b>${g.misses}</b> • Branco: <b>${g.blank}</b><br>` +
           `Respondidas: <b>${g.answered}</b> • Líquida: <b>${fmtNum(g.net)}</b><br>` +
           `<span class="muted">Clique para filtrar</span>`
       );
@@ -657,7 +933,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     container.appendChild(frag);
   }
 
-  function renderBancaChart(rows) {
+  function renderBancaChart(rows: AnalyticsItem[]): void {
     const groups = aggregateGroup(rows, (r) => r.banca).sort((a, b) => b.total - a.total || b.pct - a.pct);
     renderHorizontalBars(bancaChartEl, groups, {
       filterKey: "banca",
@@ -666,7 +942,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     });
   }
 
-  function renderSubjectChart(rows) {
+  function renderSubjectChart(rows: AnalyticsItem[]): void {
     const groups = aggregateGroup(rows, (r) => r.subject);
     if (subjectSort === "pct") {
       groups.sort((a, b) => {
@@ -685,9 +961,9 @@ export function createBiDashboardController({ onOpenDoc }) {
     });
   }
 
-  function renderExamChart(rows) {
+  function renderExamChart(rows: AnalyticsItem[]): void {
     if (examDim === "doc") {
-      const titleMap = new Map(rows.map((r) => [r.docKey, r.title]));
+      const titleMap = new Map<string, string>(rows.map((r) => [r.docKey, r.title]));
       const groups = aggregateGroup(rows, (r) => r.docKey).sort((a, b) => b.total - a.total || b.pct - a.pct);
       renderHorizontalBars(examChartEl, groups, {
         filterKey: "docKey",
@@ -712,14 +988,15 @@ export function createBiDashboardController({ onOpenDoc }) {
     }
   }
 
-  function sortIcon(state, col) {
+  function sortIcon<TCol extends string>(state: SortState<TCol>, col: TCol): string {
     if (state.col !== col) return "";
     return state.dir > 0 ? " ▲" : " ▼";
   }
 
-  function renderSheetsTable(rows) {
-    const map = new Map();
-    const sheetMeta = new Map(data.sheets.map((s) => [s.docKey, s]));
+  function renderSheetsTable(rows: AnalyticsItem[]): void {
+    if (!tableContainer || !tableFooter) return;
+    const map = new Map<string, SheetTableRow>();
+    const sheetMeta = new Map<string, AnalyticsSheet>(data.sheets.map((s) => [s.docKey, s]));
     for (const r of rows) {
       let g = map.get(r.docKey);
       if (!g) {
@@ -737,6 +1014,8 @@ export function createBiDashboardController({ onOpenDoc }) {
           nullified: 0,
           net: 0,
           updatedAt: sm?.updatedAt || r.ts || 0,
+          gradable: 0,
+          pct: -1,
         };
         map.set(r.docKey, g);
       }
@@ -763,7 +1042,7 @@ export function createBiDashboardController({ onOpenDoc }) {
       return ((Number(av) || 0) - (Number(bv) || 0)) * sheetSort.dir;
     });
 
-    const cols = [
+    const cols: ReadonlyArray<readonly [SheetSortCol, string]> = [
       ["title", "Prova"],
       ["exam", "Concurso"],
       ["banca", "Banca"],
@@ -778,16 +1057,19 @@ export function createBiDashboardController({ onOpenDoc }) {
     ];
 
     const table = document.createElement("table");
-    table.className = "bi-table";
+    table.className = "perf-table";
     const thead = document.createElement("thead");
     const trH = document.createElement("tr");
     for (const [col, lbl] of cols) {
       const th = document.createElement("th");
-      th.className = "bi-th-sort";
+      th.className = "perf-th-sort";
       th.textContent = lbl + sortIcon(sheetSort, col);
       th.addEventListener("click", () => {
-        if (sheetSort.col === col) sheetSort.dir *= -1;
-        else sheetSort = { col, dir: col === "title" || col === "exam" || col === "banca" ? 1 : -1 };
+        if (sheetSort.col === col) {
+          sheetSort.dir = sheetSort.dir === 1 ? -1 : 1;
+        } else {
+          sheetSort = { col, dir: col === "title" || col === "exam" || col === "banca" ? 1 : -1 };
+        }
         renderSheetsTable(rows);
       });
       trH.appendChild(th);
@@ -804,20 +1086,20 @@ export function createBiDashboardController({ onOpenDoc }) {
       const pctTxt = g.gradable > 0 ? fmtPct(g.pct) : "—";
       const pctCol = g.gradable > 0 ? pctColor(g.pct, true) : "#8b98ae";
       tr.innerHTML = `
-        <td class="bi-td-title" title="${escapeHtml(g.title)}">${escapeHtml(g.title)}</td>
+        <td class="perf-td-title" title="${escapeHtml(g.title)}">${escapeHtml(g.title)}</td>
         <td>${escapeHtml(g.exam)}</td>
-        <td><span class="bi-pill">${escapeHtml(g.banca)}</span></td>
+        <td><span class="perf-pill">${escapeHtml(g.banca)}</span></td>
         <td class="mono">${escapeHtml(g.year)}</td>
         <td class="mono">${g.answered}</td>
-        <td class="mono" style="color:#34d399">${g.hits}</td>
-        <td class="mono" style="color:#fb7185">${g.misses}</td>
+        <td class="mono">${g.hits}</td>
+        <td class="mono">${g.misses}</td>
         <td class="mono muted">${g.blank}</td>
         <td class="mono" style="color:${pctCol};font-weight:700">${pctTxt}</td>
         <td class="mono">${g.gradable > 0 ? fmtNum(g.net) : "—"}</td>
         <td class="mono muted">${fmtDateShort(g.updatedAt)}</td>
-        <td><button type="button" class="btn-bi-open" data-doc="${escapeHtml(g.docKey)}">Abrir</button></td>
+        <td><button type="button" class="btn-perf-open" data-doc="${escapeHtml(g.docKey)}">Abrir</button></td>
       `;
-      tr.querySelector(".btn-bi-open").addEventListener("click", () => {
+      tr.querySelector<HTMLButtonElement>(".btn-perf-open")?.addEventListener("click", () => {
         if (onOpenDoc) onOpenDoc(g.docKey);
         setOpen(false);
       });
@@ -829,7 +1111,8 @@ export function createBiDashboardController({ onOpenDoc }) {
     tableFooter.innerHTML = `<span class="muted">${list.length} prova${list.length === 1 ? "" : "s"}</span>`;
   }
 
-  function renderQuestionsTable(rows) {
+  function renderQuestionsTable(rows: AnalyticsItem[]): void {
+    if (!tableContainer || !tableFooter) return;
     const list = [...rows];
     list.sort((a, b) => {
       const av = a[qSort.col] ?? "";
@@ -840,7 +1123,7 @@ export function createBiDashboardController({ onOpenDoc }) {
       return ((Number(av) || 0) - (Number(bv) || 0)) * qSort.dir;
     });
 
-    const cols = [
+    const cols: ReadonlyArray<readonly [QuestionSortCol, string]> = [
       ["q", "Nº"],
       ["title", "Prova"],
       ["banca", "Banca"],
@@ -852,16 +1135,19 @@ export function createBiDashboardController({ onOpenDoc }) {
     ];
 
     const table = document.createElement("table");
-    table.className = "bi-table";
+    table.className = "perf-table";
     const thead = document.createElement("thead");
     const trH = document.createElement("tr");
     for (const [col, lbl] of cols) {
       const th = document.createElement("th");
-      th.className = "bi-th-sort";
+      th.className = "perf-th-sort";
       th.textContent = lbl + sortIcon(qSort, col);
       th.addEventListener("click", () => {
-        if (qSort.col === col) qSort.dir *= -1;
-        else qSort = { col, dir: col === "ts" ? -1 : 1 };
+        if (qSort.col === col) {
+          qSort.dir = qSort.dir === 1 ? -1 : 1;
+        } else {
+          qSort = { col, dir: col === "ts" ? -1 : 1 };
+        }
         renderQuestionsTable(rows);
       });
       trH.appendChild(th);
@@ -872,16 +1158,16 @@ export function createBiDashboardController({ onOpenDoc }) {
     const tbody = document.createElement("tbody");
     const slice = list.slice(0, qLimit);
     for (const r of slice) {
-      const meta = STATUS_META[r.status] || STATUS_META.ungraded;
+      const meta = isAnalyticsStatus(r.status) ? STATUS_META[r.status] : STATUS_META.ungraded;
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td class="mono">${r.q}</td>
-        <td class="bi-td-title" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</td>
-        <td><span class="bi-pill">${escapeHtml(r.banca)}</span></td>
+        <td class="perf-td-title" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</td>
+        <td><span class="perf-pill">${escapeHtml(r.banca)}</span></td>
         <td>${escapeHtml(r.subject)}</td>
         <td class="mono">${escapeHtml(r.response || "—")}</td>
         <td class="mono">${escapeHtml(r.answer || "—")}</td>
-        <td><span class="bi-status-tag" style="color:${meta.color};border-color:${meta.color}55;background:${meta.color}18">${meta.short}</span></td>
+        <td><span class="perf-status-tag">${meta.short}</span></td>
         <td class="mono muted">${fmtDateShort(r.ts)}</td>
       `;
       tbody.appendChild(tr);
@@ -904,17 +1190,19 @@ export function createBiDashboardController({ onOpenDoc }) {
     }
   }
 
-  function render() {
+  function render(): void {
     const hasAny = data.items.length > 0;
-    emptyEl.classList.toggle("hidden", hasAny);
-    contentEl.classList.toggle("hidden", !hasAny);
+    emptyEl?.classList.toggle("hidden", hasAny);
+    contentEl?.classList.toggle("hidden", !hasAny);
     if (!hasAny) {
-      subtitleEl.textContent = "Sem respostas registradas ainda";
+      if (subtitleEl) subtitleEl.textContent = "Sem respostas registradas ainda";
       return;
     }
 
     const filtered = getFilteredItems();
-    subtitleEl.textContent = `${filtered.length} de ${data.items.length} registros • ${data.sheets.length} prova${data.sheets.length === 1 ? "" : "s"}`;
+    if (subtitleEl) {
+      subtitleEl.textContent = `${filtered.length} de ${data.items.length} registros • ${data.sheets.length} prova${data.sheets.length === 1 ? "" : "s"}`;
+    }
 
     renderKpis(filtered);
     renderTimeline(filtered);
@@ -927,30 +1215,30 @@ export function createBiDashboardController({ onOpenDoc }) {
     else renderQuestionsTable(filtered);
   }
 
-  async function load() {
+  async function load(): Promise<void> {
     try {
       const res = await fetch("/api/analytics");
       if (!res.ok) return;
-      data = await res.json();
+      data = (await res.json()) as AnalyticsPayload;
       syncSlicersUi();
       render();
     } catch (err) {
-      console.warn("[bi] Falha ao carregar /api/analytics:", err);
+      console.warn("[desempenho] Falha ao carregar /api/analytics:", err);
     }
   }
 
-  function scheduleRefresh() {
+  function scheduleRefresh(): void {
     if (!isOpen) return;
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
-      load();
+      void load();
     }, 250);
   }
 
-  const headerEl = modal?.querySelector(".bi-header");
+  const headerEl = modal?.querySelector<HTMLElement>(".perf-header") ?? null;
 
-  function syncCloseBtnPosition() {
+  function syncCloseBtnPosition(): void {
     if (!isOpen || !btnOpen || !btnClose) return;
     const r = btnOpen.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) {
@@ -985,7 +1273,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     if (isOpen) syncCloseBtnPosition();
   });
 
-  function setOpen(next) {
+  function setOpen(next: boolean): void {
     isOpen = Boolean(next);
     modal?.classList.toggle("hidden", !isOpen);
     btnOpen?.classList.toggle("active", isOpen);
@@ -994,7 +1282,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     if (isOpen) {
       syncCloseBtnPosition();
       requestAnimationFrame(syncCloseBtnPosition);
-      load();
+      void load();
     } else if (btnClose) {
       btnClose.style.position = "";
       btnClose.style.left = "";
@@ -1007,31 +1295,53 @@ export function createBiDashboardController({ onOpenDoc }) {
     }
   }
 
-  function exportCsv() {
+  function exportCsv(): void {
     const rows = getFilteredItems();
-    const header = ["prova", "concurso", "banca", "ano", "modo", "questao", "materia", "resposta", "gabarito", "status", "penalidade", "valor_liquido", "data"];
+    const header = [
+      "prova",
+      "concurso",
+      "banca",
+      "ano",
+      "modo",
+      "questao",
+      "materia",
+      "resposta",
+      "gabarito",
+      "status",
+      "penalidade",
+      "valor_liquido",
+      "data",
+    ];
     const lines = [header.join(",")];
     for (const r of rows) {
-      lines.push([
-        r.title,
-        r.exam,
-        r.banca,
-        r.year,
-        r.mode,
-        r.q,
-        r.subject,
-        r.response || "",
-        r.answer || "",
-        r.status,
-        r.penalty,
-        r.netValue,
-        fmtDateFull(r.ts),
-      ].map(csvCell).join(","));
+      lines.push(
+        [
+          r.title,
+          r.exam,
+          r.banca,
+          r.year,
+          r.mode,
+          r.q,
+          r.subject,
+          r.response || "",
+          r.answer || "",
+          r.status,
+          r.penalty,
+          r.netValue,
+          fmtDateFull(r.ts),
+        ]
+          .map(csvCell)
+          .join(",")
+      );
     }
-    triggerDownload(`desempenho-questoes-${dayKey(Date.now())}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
+    triggerDownload(
+      `desempenho-questoes-${dayKey(Date.now())}.csv`,
+      "\uFEFF" + lines.join("\n"),
+      "text/csv;charset=utf-8"
+    );
   }
 
-  function exportJson() {
+  function exportJson(): void {
     const rows = getFilteredItems();
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -1039,13 +1349,19 @@ export function createBiDashboardController({ onOpenDoc }) {
       total: rows.length,
       items: rows,
     };
-    triggerDownload(`desempenho-questoes-${dayKey(Date.now())}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+    triggerDownload(
+      `desempenho-questoes-${dayKey(Date.now())}.json`,
+      JSON.stringify(payload, null, 2),
+      "application/json;charset=utf-8"
+    );
   }
 
   // Event bindings
   btnOpen?.addEventListener("click", () => setOpen(!isOpen));
   btnClose?.addEventListener("click", () => setOpen(false));
-  btnRefresh?.addEventListener("click", load);
+  btnRefresh?.addEventListener("click", () => {
+    void load();
+  });
   btnExportCsv?.addEventListener("click", exportCsv);
   btnExportJson?.addEventListener("click", exportJson);
 
@@ -1056,7 +1372,7 @@ export function createBiDashboardController({ onOpenDoc }) {
     render();
   });
 
-  const bindSelect = (el, key) => {
+  const bindSelect = (el: HTMLSelectElement | null, key: FilterKey): void => {
     el?.addEventListener("change", () => {
       filters[key] = el.value;
       qLimit = 100;
@@ -1079,21 +1395,37 @@ export function createBiDashboardController({ onOpenDoc }) {
     render();
   });
 
-  const bindSegGroup = (wrap, onPick) => {
-    wrap?.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-val]");
+  const bindSegGroup = <T extends string>(
+    wrap: HTMLElement | null,
+    allowed: readonly T[],
+    onPick: (val: T) => void
+  ): void => {
+    wrap?.addEventListener("click", (e: MouseEvent) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const btn = target.closest<HTMLButtonElement>("button[data-val]");
       if (!btn) return;
+      const val = btn.dataset.val;
+      if (!val || !(allowed as readonly string[]).includes(val)) return;
       for (const b of wrap.querySelectorAll("button[data-val]")) {
         b.classList.toggle("active", b === btn);
       }
-      onPick(btn.dataset.val);
+      onPick(val as T);
       render();
     });
   };
-  bindSegGroup(timelineGranWrap, (v) => { timelineGran = v; });
-  bindSegGroup(subjectSortWrap, (v) => { subjectSort = v; });
-  bindSegGroup(examDimWrap, (v) => { examDim = v; });
-  bindSegGroup(tableTabsWrap, (v) => { tableTab = v; });
+  bindSegGroup<TimelineGranularity>(timelineGranWrap, ["day", "week"], (v) => {
+    timelineGran = v;
+  });
+  bindSegGroup<SubjectSortMode>(subjectSortWrap, ["pct", "volume"], (v) => {
+    subjectSort = v;
+  });
+  bindSegGroup<ExamDimension>(examDimWrap, ["exam", "year", "doc"], (v) => {
+    examDim = v;
+  });
+  bindSegGroup<PerformanceTableTab>(tableTabsWrap, ["sheets", "questions"], (v) => {
+    tableTab = v;
+  });
 
   return {
     isOpen: () => isOpen,

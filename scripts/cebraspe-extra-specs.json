@@ -1,0 +1,1455 @@
+{
+  "specs": [
+    {
+      "examRel": "58_AGEPAR_PR_2026_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "58_AGEPAR_PR_2026_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "58_AGEPAR_PR_2026_Cebraspe/04_prova_conhecimentos_especificos_cargo_8.pdf",
+      "gabRel": "58_AGEPAR_PR_2026_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_8.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "59_ALPREV_2026_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_1_2_3_5_e_6.pdf",
+      "gabRel": "59_ALPREV_2026_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_1_2_3_5_e_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "59_ALPREV_2026_Cebraspe/04_prova_conhecimentos_especificos_cargo_6.pdf",
+      "gabRel": "59_ALPREV_2026_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "60_CAMARA_MUNICIPAL_PONTAPORA_MS_2026_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_de_1_a_5.pdf",
+      "gabRel": "60_CAMARA_MUNICIPAL_PONTAPORA_MS_2026_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_de_1_a_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "60_CAMARA_MUNICIPAL_PONTAPORA_MS_2026_Cebraspe/04_prova_conhecimentos_gerais_para_os_cargos_6_e_7.pdf",
+      "gabRel": "60_CAMARA_MUNICIPAL_PONTAPORA_MS_2026_Cebraspe/05_gabarito_conhecimentos_gerais_para_os_cargos_6_e_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "61_CGU_2026_AFFC_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "61_CGU_2026_AFFC_Cebraspe/03_gabarito_preliminar_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "61_CGU_2026_AFFC_Cebraspe/04_prova_conhecimentos_complementares_para_todos_os_cargos.pdf",
+      "gabRel": "61_CGU_2026_AFFC_Cebraspe/03_gabarito_preliminar_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "61_CGU_2026_AFFC_Cebraspe/05_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "61_CGU_2026_AFFC_Cebraspe/06_gabarito_preliminar_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "61_CGU_2026_AFFC_Cebraspe/07_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "61_CGU_2026_AFFC_Cebraspe/08_gabarito_preliminar_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "61_CGU_2026_AFFC_Cebraspe/09_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "61_CGU_2026_AFFC_Cebraspe/10_gabarito_preliminar_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "62_DETRAN_AL_2026_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_de_1_a_7_exceto_para.pdf",
+      "gabRel": "62_DETRAN_AL_2026_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_de_1_a_7_exceto_para.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "62_DETRAN_AL_2026_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "62_DETRAN_AL_2026_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "63_FAPEAL_2026_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "63_FAPEAL_2026_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "63_FAPEAL_2026_Cebraspe/04_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "63_FAPEAL_2026_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "64_FUNPRESP_2026_JUD_Cebraspe/02_prova_conhecimentos_gerais_para_os_empregos_9_10_e_11.pdf",
+      "gabRel": "64_FUNPRESP_2026_JUD_Cebraspe/03_gabarito_conhecimentos_gerais_somente_para_os_empregos_9_10_e_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "64_FUNPRESP_2026_JUD_Cebraspe/04_prova_conhecimentos_especificos_emprego_9.pdf",
+      "gabRel": "64_FUNPRESP_2026_JUD_Cebraspe/05_gabarito_conhecimentos_especificos_emprego_9.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "64_FUNPRESP_2026_JUD_Cebraspe/06_prova_conhecimentos_especificos_emprego_10.pdf",
+      "gabRel": "64_FUNPRESP_2026_JUD_Cebraspe/07_gabarito_conhecimentos_especificos_emprego_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "64_FUNPRESP_2026_JUD_Cebraspe/08_prova_conhecimentos_especificos_emprego_11.pdf",
+      "gabRel": "64_FUNPRESP_2026_JUD_Cebraspe/09_gabarito_conhecimentos_especificos_emprego_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "65_INFRASA_2026_ANALISTA_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "65_INFRASA_2026_ANALISTA_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "65_INFRASA_2026_ANALISTA_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "65_INFRASA_2026_ANALISTA_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "66_SEPLAG_AL_2026_ESPECIALISTA_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "66_SEPLAG_AL_2026_ESPECIALISTA_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "66_SEPLAG_AL_2026_ESPECIALISTA_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "66_SEPLAG_AL_2026_ESPECIALISTA_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "67_TCE_MA_2026_Cebraspe/02_prova_conhecimentos_gerais_para_o_cargo_15.pdf",
+      "gabRel": "67_TCE_MA_2026_Cebraspe/03_gabarito_preliminar_conhecimentos_gerais_para_o_cargo_15.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "67_TCE_MA_2026_Cebraspe/04_prova_conhecimentos_especificos_cargo_15.pdf",
+      "gabRel": "67_TCE_MA_2026_Cebraspe/05_gabarito_preliminar_conhecimentos_especificos_cargo_15.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "67_TCE_MA_2026_Cebraspe/06_prova_conhecimentos_gerais_para_o_cargo_10.pdf",
+      "gabRel": "67_TCE_MA_2026_Cebraspe/07_gabarito_preliminar_conhecimentos_gerais_para_o_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "67_TCE_MA_2026_Cebraspe/08_prova_conhecimentos_especificos_cargo_10.pdf",
+      "gabRel": "67_TCE_MA_2026_Cebraspe/09_gabarito_preliminar_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "68_UNE_AL_2026_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos_exceto_para_o_c.pdf",
+      "gabRel": "68_UNE_AL_2026_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos_exceto_para_o_c.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "68_UNE_AL_2026_Cebraspe/04_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "68_UNE_AL_2026_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "69_BANRISUL_2025_Cebraspe/02_prova_conhecimentos_basicos_para_todas_as_areas.pdf",
+      "gabRel": "69_BANRISUL_2025_Cebraspe/03_gabarito_conhecimentos_basicos_para_todas_as_areas.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "69_BANRISUL_2025_Cebraspe/04_prova_conhecimentos_especificos_area_1.pdf",
+      "gabRel": "69_BANRISUL_2025_Cebraspe/05_gabarito_conhecimentos_especificos_area_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "69_BANRISUL_2025_Cebraspe/06_prova_conhecimentos_especificos_area_2.pdf",
+      "gabRel": "69_BANRISUL_2025_Cebraspe/07_gabarito_conhecimentos_especificos_area_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "69_BANRISUL_2025_Cebraspe/08_prova_conhecimentos_especificos_area_4.pdf",
+      "gabRel": "69_BANRISUL_2025_Cebraspe/09_gabarito_conhecimentos_especificos_area_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "70_FUB_2025_Cebraspe/02_prova_conhecimentos_basicos_para_o_cargo_18.pdf",
+      "gabRel": "70_FUB_2025_Cebraspe/03_gabarito_conhecimentos_basicos_para_o_cargo_18.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "70_FUB_2025_Cebraspe/04_prova_conhecimentos_especificos_cargo_18.pdf",
+      "gabRel": "70_FUB_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_18.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "71_IPAAM_2025_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_1_a_19.pdf",
+      "gabRel": "71_IPAAM_2025_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_1_a_19.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "71_IPAAM_2025_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "71_IPAAM_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "72_MP_CE_2025_SERVIDOR_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos_de_analista.pdf",
+      "gabRel": "72_MP_CE_2025_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos_de_analista.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "72_MP_CE_2025_SERVIDOR_Cebraspe/04_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "72_MP_CE_2025_SERVIDOR_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "73_SEFA_PR_2025_Cebraspe/02_prova_p2_conhecimentos_especificos_cargo_6.pdf",
+      "gabRel": "73_SEFA_PR_2025_Cebraspe/03_gabarito_prova_objetiva_p2_conhecimentos_especificos_cargo_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "73_SEFA_PR_2025_Cebraspe/04_prova_p1_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "73_SEFA_PR_2025_Cebraspe/05_gabarito_prova_objetiva_p1_conhecimentos_gerais_para_todos_os_cargo.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "74_STM_2025_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_3_e_6.pdf",
+      "gabRel": "74_STM_2025_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_3_e_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "74_STM_2025_Cebraspe/04_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "74_STM_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "74_STM_2025_Cebraspe/06_prova_conhecimentos_especificos_cargo_6.pdf",
+      "gabRel": "74_STM_2025_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "75_SUSEP_2025_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "75_SUSEP_2025_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "75_SUSEP_2025_Cebraspe/04_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "75_SUSEP_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "76_TCE_MS_2025_Cebraspe/02_prova_conhecimentos_gerais_para_o_cargo_5.pdf",
+      "gabRel": "76_TCE_MS_2025_Cebraspe/03_gabarito_conhecimentos_gerais_para_o_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "76_TCE_MS_2025_Cebraspe/04_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "76_TCE_MS_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "77_TCE_RN_2025_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_4_e_5.pdf",
+      "gabRel": "77_TCE_RN_2025_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_4_e_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "77_TCE_RN_2025_Cebraspe/04_prova_conhecimentos_gerais_para_o_cargo_12.pdf",
+      "gabRel": "77_TCE_RN_2025_Cebraspe/05_gabarito_conhecimentos_gerais_para_o_cargo_12.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "77_TCE_RN_2025_Cebraspe/06_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "77_TCE_RN_2025_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "77_TCE_RN_2025_Cebraspe/08_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "77_TCE_RN_2025_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "77_TCE_RN_2025_Cebraspe/10_prova_conhecimentos_especificos_cargo_12.pdf",
+      "gabRel": "77_TCE_RN_2025_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_12.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "78_TELEBRAS_2025_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "78_TELEBRAS_2025_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "78_TELEBRAS_2025_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "78_TELEBRAS_2025_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "79_AEB_2024_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_2_3_e_4.pdf",
+      "gabRel": "79_AEB_2024_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_2_3_e_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "79_AEB_2024_Cebraspe/04_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "79_AEB_2024_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "80_ANM_2024_Cebraspe/02_prova_conhecimentos_gerais_somente_para_os_cargos_24_a_26.pdf",
+      "gabRel": "80_ANM_2024_Cebraspe/03_gabarito_conhecimentos_gerais_somente_para_os_cargos_24_a_26.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "80_ANM_2024_Cebraspe/04_prova_conhecimentos_especificos_cargo_24.pdf",
+      "gabRel": "80_ANM_2024_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_24.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "80_ANM_2024_Cebraspe/06_prova_conhecimentos_especificos_cargo_25.pdf",
+      "gabRel": "80_ANM_2024_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_25.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "80_ANM_2024_Cebraspe/08_prova_conhecimentos_especificos_cargo_26.pdf",
+      "gabRel": "80_ANM_2024_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_26.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "81_APEX_BRASIL_2024_1_Cebraspe/02_prova_conhecimentos_basicos_para_os_perfis_4_e_5.pdf",
+      "gabRel": "81_APEX_BRASIL_2024_1_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_perfis_4_e_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "81_APEX_BRASIL_2024_1_Cebraspe/04_prova_conhecimentos_especificos_perfil_4.pdf",
+      "gabRel": "81_APEX_BRASIL_2024_1_Cebraspe/05_gabarito_conhecimentos_especificos_perfil_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "81_APEX_BRASIL_2024_1_Cebraspe/06_prova_conhecimentos_especificos_perfil_5.pdf",
+      "gabRel": "81_APEX_BRASIL_2024_1_Cebraspe/07_gabarito_conhecimentos_especificos_perfil_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "82_BDMG_2024_Cebraspe/02_prova_conhecimentos_gerais_para_todas_as_enfases.pdf",
+      "gabRel": "82_BDMG_2024_Cebraspe/03_gabarito_conhecimentos_gerais_para_todas_as_enfases.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "82_BDMG_2024_Cebraspe/04_prova_conhecimentos_especificos_enfase_2.pdf",
+      "gabRel": "82_BDMG_2024_Cebraspe/05_gabarito_conhecimentos_especificos_enfase_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "83_CAESB_2024_Cebraspe/02_prova_p1_e_gabarito_preliminar_com_justificativas_cargos_1_ao_18.pdf",
+      "gabRel": "83_CAESB_2024_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_1_a_18.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "83_CAESB_2024_Cebraspe/04_prova_p2_e_gabarito_preliminar_com_justificativas_cargo_14_atual.pdf",
+      "gabRel": "83_CAESB_2024_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_14.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "83_CAESB_2024_Cebraspe/06_prova_p1_e_gabarito_preliminar_com_justificativas_cargos_1_ao_18.pdf",
+      "gabRel": "83_CAESB_2024_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_1_a_18.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "83_CAESB_2024_Cebraspe/07_prova_p2_e_gabarito_preliminar_com_justificativas_cargo_14_sem_e.pdf",
+      "gabRel": "83_CAESB_2024_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_14.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "84_CAGEPA_2024_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_1_ao_18.pdf",
+      "gabRel": "84_CAGEPA_2024_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_1_ao_18.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "84_CAGEPA_2024_Cebraspe/04_prova_conhecimentos_gerais_para_os_cargos_19_ao_26.pdf",
+      "gabRel": "84_CAGEPA_2024_Cebraspe/05_gabarito_conhecimentos_gerais_para_os_cargos_19_ao_26.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "84_CAGEPA_2024_Cebraspe/06_prova_conhecimentos_complementares_para_os_cargos_3_e_4.pdf",
+      "gabRel": "84_CAGEPA_2024_Cebraspe/07_gabarito_conhecimentos_complementares_para_os_cargos_3_e_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "84_CAGEPA_2024_Cebraspe/08_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "84_CAGEPA_2024_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "84_CAGEPA_2024_Cebraspe/10_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "84_CAGEPA_2024_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "84_CAGEPA_2024_Cebraspe/12_prova_conhecimentos_especificos_cargo_23.pdf",
+      "gabRel": "84_CAGEPA_2024_Cebraspe/13_gabarito_conhecimentos_especificos_cargo_23.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "85_CODEVASF_2024_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "85_CODEVASF_2024_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "85_CODEVASF_2024_Cebraspe/04_prova_conhecimentos_especificos_cargo_11.pdf",
+      "gabRel": "85_CODEVASF_2024_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "86_FUNPRESP_2024_EXE_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "86_FUNPRESP_2024_EXE_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "86_FUNPRESP_2024_EXE_Cebraspe/04_prova_conhecimentos_especificos_cargo_8.pdf",
+      "gabRel": "86_FUNPRESP_2024_EXE_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_8.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "86_FUNPRESP_2024_EXE_Cebraspe/06_prova_conhecimentos_especificos_cargo_9.pdf",
+      "gabRel": "86_FUNPRESP_2024_EXE_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_9.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "87_MP_GO_2024_SERVIDOR_Cebraspe/02_prova_conhecimentos_gerais_cargo_5.pdf",
+      "gabRel": "87_MP_GO_2024_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_gerais_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "87_MP_GO_2024_SERVIDOR_Cebraspe/04_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "87_MP_GO_2024_SERVIDOR_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/02_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/06_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/08_prova_conhecimentos_especificos_cargo_19.pdf",
+      "gabRel": "88_MP_TO_2024_SERVIDOR_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_19.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "89_MPO_2024_Cebraspe/02_prova_conhecimentos_gerais_para_todas_as_especialidades.pdf",
+      "gabRel": "89_MPO_2024_Cebraspe/03_gabarito_conhecimentos_gerais_para_todas_as_especialidades.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "89_MPO_2024_Cebraspe/04_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "89_MPO_2024_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "89_MPO_2024_Cebraspe/06_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "89_MPO_2024_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "89_MPO_2024_Cebraspe/08_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "89_MPO_2024_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "89_MPO_2024_Cebraspe/10_prova_conhecimentos_especificos_cargo_7.pdf",
+      "gabRel": "89_MPO_2024_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "89_MPO_2024_Cebraspe/12_prova_conhecimentos_especificos_cargo_8.pdf",
+      "gabRel": "89_MPO_2024_Cebraspe/13_gabarito_conhecimentos_especificos_cargo_8.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "90_PC_DF_2024_ADM_Cebraspe/02_prova_p1_e_gabarito_preliminar_com_justificativas_somente_para_o.pdf",
+      "gabRel": "90_PC_DF_2024_ADM_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_1_2_3_e_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "90_PC_DF_2024_ADM_Cebraspe/04_prova_p2_e_gabarito_preliminar_com_justificativas_cargo_1.pdf",
+      "gabRel": "90_PC_DF_2024_ADM_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "90_PC_DF_2024_ADM_Cebraspe/06_prova_p2_e_gabarito_preliminar_com_justificativas_cargo_2.pdf",
+      "gabRel": "90_PC_DF_2024_ADM_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "90_PC_DF_2024_ADM_Cebraspe/08_prova_p2_e_gabarito_preliminar_com_justificativas_cargo_3.pdf",
+      "gabRel": "90_PC_DF_2024_ADM_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "91_PREF_CACHOEIRO_2024_ADM_Cebraspe/02_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "91_PREF_CACHOEIRO_2024_ADM_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "91_PREF_CACHOEIRO_2024_ADM_Cebraspe/04_prova_conhecimentos_especificos_cargo_26.pdf",
+      "gabRel": "91_PREF_CACHOEIRO_2024_ADM_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_26.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "92_SEBRAE_2024_Cebraspe/02_prova_de_conhecimentos_prova_objetiva_perfil_10.pdf",
+      "gabRel": "92_SEBRAE_2024_Cebraspe/03_gabarito_prova_de_conhecimentos_prova_objetiva_perfil_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "92_SEBRAE_2024_Cebraspe/04_prova_de_conhecimentos_prova_objetiva_perfil_12.pdf",
+      "gabRel": "92_SEBRAE_2024_Cebraspe/05_gabarito_prova_de_conhecimentos_prova_objetiva_perfil_12.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "93_SEPLAG_CE_2024_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "93_SEPLAG_CE_2024_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "93_SEPLAG_CE_2024_Cebraspe/04_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "93_SEPLAG_CE_2024_Cebraspe/05_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "93_SEPLAG_CE_2024_Cebraspe/06_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "93_SEPLAG_CE_2024_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "94_TC_DF_2024_AUDITOR_Cebraspe/02_prova_p1_e_gabarito_preliminar_com_justificativas_para_todas_as.pdf",
+      "gabRel": "94_TC_DF_2024_AUDITOR_Cebraspe/03_gabarito_prova_objetiva_p1_conhecimentos_basicos_para_todas_as_espe.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "94_TC_DF_2024_AUDITOR_Cebraspe/04_prova_p2_e_gabarito_preliminar_com_justificativas_especialidade.pdf",
+      "gabRel": "94_TC_DF_2024_AUDITOR_Cebraspe/05_gabarito_prova_objetiva_p2_conhecimentos_especificos_especialidade.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_6_7_8_9_10_e_11.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_6_7_8_9_10_e_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/04_prova_conhecimentos_basicos_para_o_cargo_20.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/05_gabarito_conhecimentos_basicos_para_o_cargo_20.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/06_prova_conhecimentos_especificos_cargo_6.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/08_prova_conhecimentos_especificos_cargo_7.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/10_prova_conhecimentos_especificos_cargo_8.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_8.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/12_prova_conhecimentos_especificos_cargo_9.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/13_gabarito_conhecimentos_especificos_cargo_9.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/14_prova_conhecimentos_especificos_cargo_10.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/15_gabarito_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/16_prova_conhecimentos_especificos_cargo_11.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/17_gabarito_conhecimentos_especificos_cargo_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "95_TCE_AC_2024_Cebraspe/18_prova_conhecimentos_especificos_cargo_20.pdf",
+      "gabRel": "95_TCE_AC_2024_Cebraspe/19_gabarito_conhecimentos_especificos_cargo_20.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "96_AGER_MT_2023_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_1_ao_11.pdf",
+      "gabRel": "96_AGER_MT_2023_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_1_ao_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "96_AGER_MT_2023_Cebraspe/04_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "96_AGER_MT_2023_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "97_CAPES_2023_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "97_CAPES_2023_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "97_CAPES_2023_Cebraspe/04_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "97_CAPES_2023_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "97_CAPES_2023_Cebraspe/06_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "97_CAPES_2023_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "98_CAU_BR_2023_Cebraspe/02_prova_conhecimentos_basicos_empregos_3_e_4.pdf",
+      "gabRel": "98_CAU_BR_2023_Cebraspe/03_gabarito_conhecimentos_basicos_empregos_3_e_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "98_CAU_BR_2023_Cebraspe/04_prova_conhecimentos_basicos_empregos_2_e_5_a_8.pdf",
+      "gabRel": "98_CAU_BR_2023_Cebraspe/05_gabarito_conhecimentos_basicos_empregos_2_e_5_a_8.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "98_CAU_BR_2023_Cebraspe/06_prova_conhecimentos_basicos_emprego_10.pdf",
+      "gabRel": "98_CAU_BR_2023_Cebraspe/07_gabarito_conhecimentos_basicos_emprego_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "98_CAU_BR_2023_Cebraspe/08_prova_conhecimentos_especificos_emprego_2.pdf",
+      "gabRel": "98_CAU_BR_2023_Cebraspe/09_gabarito_conhecimentos_especificos_emprego_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "98_CAU_BR_2023_Cebraspe/10_prova_conhecimentos_especificos_emprego_3.pdf",
+      "gabRel": "98_CAU_BR_2023_Cebraspe/11_gabarito_conhecimentos_especificos_emprego_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "98_CAU_BR_2023_Cebraspe/12_prova_conhecimentos_especificos_emprego_10.pdf",
+      "gabRel": "98_CAU_BR_2023_Cebraspe/13_gabarito_conhecimentos_especificos_emprego_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "99_CNPQ_2023_Cebraspe/02_prova_conhecimentos_gerais_cargos_2_3_5_e_7.pdf",
+      "gabRel": "99_CNPQ_2023_Cebraspe/03_gabarito_conhecimentos_gerais_cargos_2_3_5_e_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "99_CNPQ_2023_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "99_CNPQ_2023_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "99_CNPQ_2023_Cebraspe/06_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "99_CNPQ_2023_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "99_CNPQ_2023_Cebraspe/08_prova_conhecimentos_especificos_cargo_7.pdf",
+      "gabRel": "99_CNPQ_2023_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "100_CTI_2023_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "100_CTI_2023_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "100_CTI_2023_Cebraspe/04_prova_conhecimentos_especificos_cargos_6_e_10.pdf",
+      "gabRel": "100_CTI_2023_Cebraspe/05_gabarito_conhecimentos_especificos_cargos_6_e_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "100_CTI_2023_Cebraspe/06_prova_conhecimentos_especificos_cargo_19.pdf",
+      "gabRel": "100_CTI_2023_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_19.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "101_EMPREL_2023_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_1_a_3.pdf",
+      "gabRel": "101_EMPREL_2023_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_1_a_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "101_EMPREL_2023_Cebraspe/04_prova_conhecimentos_gerais_para_o_cargo_4.pdf",
+      "gabRel": "101_EMPREL_2023_Cebraspe/05_gabarito_conhecimentos_gerais_para_o_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "101_EMPREL_2023_Cebraspe/06_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "101_EMPREL_2023_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "101_EMPREL_2023_Cebraspe/08_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "101_EMPREL_2023_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "102_FINEP_2023_Cebraspe/02_prova_conhecimentos_gerais_para_todas_as_areas.pdf",
+      "gabRel": "102_FINEP_2023_Cebraspe/03_gabarito_conhecimentos_gerais_para_todas_as_areas.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "102_FINEP_2023_Cebraspe/04_prova_conhecimentos_especificos_area_5.pdf",
+      "gabRel": "102_FINEP_2023_Cebraspe/05_gabarito_conhecimentos_especificos_area_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "102_FINEP_2023_Cebraspe/06_prova_conhecimentos_especificos_area_6.pdf",
+      "gabRel": "102_FINEP_2023_Cebraspe/07_gabarito_conhecimentos_especificos_area_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "103_INPI_2023_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "103_INPI_2023_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "103_INPI_2023_Cebraspe/04_prova_conhecimentos_complementares_cargos_9_10_e_11.pdf",
+      "gabRel": "103_INPI_2023_Cebraspe/05_gabarito_conhecimentos_complementares_cargos_9_10_e_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "103_INPI_2023_Cebraspe/06_prova_conhecimentos_especificos_cargo_9.pdf",
+      "gabRel": "103_INPI_2023_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_9.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "103_INPI_2023_Cebraspe/08_prova_conhecimentos_especificos_cargo_10.pdf",
+      "gabRel": "103_INPI_2023_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "103_INPI_2023_Cebraspe/10_prova_conhecimentos_especificos_cargo_11.pdf",
+      "gabRel": "103_INPI_2023_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "104_ITAIPU_2023_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_1_3_a_17_19_e_22.pdf",
+      "gabRel": "104_ITAIPU_2023_Cebraspe/03_gabarito_conhecimenos_basicos_para_os_cargos_1_3_a_17_19_e_22.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "104_ITAIPU_2023_Cebraspe/04_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "104_ITAIPU_2023_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "105_MCTI_LNA_2023_TECNOLOGISTA_Cebraspe/02_prova_cargo_1.pdf",
+      "gabRel": "105_MCTI_LNA_2023_TECNOLOGISTA_Cebraspe/03_gabarito_prova_objetiva_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "106_MPE_RO_2023_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos_exceto_para_o_ca.pdf",
+      "gabRel": "106_MPE_RO_2023_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos_exceto_para_o_ca.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "106_MPE_RO_2023_Cebraspe/04_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "106_MPE_RO_2023_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "106_MPE_RO_2023_Cebraspe/06_prova_conhecimentos_especificos_cargo_8.pdf",
+      "gabRel": "106_MPE_RO_2023_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_8.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "107_SEFIN_FORTALEZA_CE_2023_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos_de_analista_1_ao.pdf",
+      "gabRel": "107_SEFIN_FORTALEZA_CE_2023_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos_de_analista_1_ao.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "107_SEFIN_FORTALEZA_CE_2023_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "107_SEFIN_FORTALEZA_CE_2023_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "108_TBG_2023_Cebraspe/02_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "108_TBG_2023_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "108_TBG_2023_Cebraspe/04_prova_conhecimentos_basicos_para_os_cargos_1_ao_17_exceto_cargo.pdf",
+      "gabRel": "108_TBG_2023_Cebraspe/05_gabarito_conhecimentos_basicos_para_os_cargos_1_ao_17_exceto_cargo.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "109_TC_DF_2023_Cebraspe/02_prova_p1_e_gabarito_preliminar_com_justificativas_cargo_3.pdf",
+      "gabRel": "109_TC_DF_2023_Cebraspe/03_gabarito_conhecimentos_basicos_prova_objetiva_p1_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "110_APEX_BRASIL_2022_1_Cebraspe/02_prova_conhecimentos_basicos.pdf",
+      "gabRel": "110_APEX_BRASIL_2022_1_Cebraspe/03_gabarito_conhecimentos_basicos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "110_APEX_BRASIL_2022_1_Cebraspe/04_prova_conhecimentos_especificos_perfil_5.pdf",
+      "gabRel": "110_APEX_BRASIL_2022_1_Cebraspe/05_gabarito_conhecimentos_especificos_perfil_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "110_APEX_BRASIL_2022_1_Cebraspe/06_prova_conhecimentos_especificos_perfil_6.pdf",
+      "gabRel": "110_APEX_BRASIL_2022_1_Cebraspe/07_gabarito_conhecimentos_especificos_perfil_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "110_APEX_BRASIL_2022_1_Cebraspe/08_prova_conhecimentos_especificos_perfil_7.pdf",
+      "gabRel": "110_APEX_BRASIL_2022_1_Cebraspe/09_gabarito_conhecimentos_especificos_perfil_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "111_BANCO_DO_NORDESTE_2022_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_1_e_2.pdf",
+      "gabRel": "111_BANCO_DO_NORDESTE_2022_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_1_e_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "111_BANCO_DO_NORDESTE_2022_Cebraspe/04_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "111_BANCO_DO_NORDESTE_2022_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "111_BANCO_DO_NORDESTE_2022_Cebraspe/06_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "111_BANCO_DO_NORDESTE_2022_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "112_BANRISUL_2022_Cebraspe/02_prova_conhecimentos_basicos.pdf",
+      "gabRel": "112_BANRISUL_2022_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "112_BANRISUL_2022_Cebraspe/04_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "112_BANRISUL_2022_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "112_BANRISUL_2022_Cebraspe/06_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "112_BANRISUL_2022_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "112_BANRISUL_2022_Cebraspe/08_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "112_BANRISUL_2022_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "112_BANRISUL_2022_Cebraspe/10_prova_conhecimentos_especificos_cargo_4.pdf",
+      "gabRel": "112_BANRISUL_2022_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "112_BANRISUL_2022_Cebraspe/12_prova_conhecimentos_especificos_cargo_6.pdf",
+      "gabRel": "112_BANRISUL_2022_Cebraspe/13_gabarito_conhecimentos_especificos_cargo_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "113_FUB_2022_Cebraspe/02_prova_conhecimentos_basicos_para_o_cargo_16.pdf",
+      "gabRel": "113_FUB_2022_Cebraspe/03_gabarito_conhecimentos_especificos_para_os_cargos_15_e_17.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "113_FUB_2022_Cebraspe/04_prova_conhecimentos_especificos_cargo_16.pdf",
+      "gabRel": "113_FUB_2022_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_16.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "114_MCOM_2022_Cebraspe/02_prova_obejtiva_conhecimentos_especificos_atividade_1.pdf",
+      "gabRel": "114_MCOM_2022_Cebraspe/03_gabarito_conhecimentos_especificos_atividade_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "115_PGE_RJ_2022_Cebraspe/02_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "115_PGE_RJ_2022_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "116_POLC_AL_2022_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_2_ao_13.pdf",
+      "gabRel": "116_POLC_AL_2022_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_2_ao_13.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "116_POLC_AL_2022_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "116_POLC_AL_2022_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "117_SECONT_ES_2022_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "117_SECONT_ES_2022_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "117_SECONT_ES_2022_Cebraspe/04_prova_conhecimentos_especificos_para_todos_os_cargos.pdf",
+      "gabRel": "117_SECONT_ES_2022_Cebraspe/05_gabarito_conhecimentos_especificos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "117_SECONT_ES_2022_Cebraspe/06_prova_conhecimentos_especializados_cargo_6.pdf",
+      "gabRel": "117_SECONT_ES_2022_Cebraspe/07_gabarito_conhecimentos_especializados_cargo_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "118_SEPLAN_RR_2022_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_1_e_2.pdf",
+      "gabRel": "118_SEPLAN_RR_2022_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_1_e_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "118_SEPLAN_RR_2022_Cebraspe/04_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "118_SEPLAN_RR_2022_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "119_APEX_BRASIL_2021_ANALISTA_Cebraspe/02_prova_conhecimentos_basicos.pdf",
+      "gabRel": "119_APEX_BRASIL_2021_ANALISTA_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "119_APEX_BRASIL_2021_ANALISTA_Cebraspe/04_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "119_APEX_BRASIL_2021_ANALISTA_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "121_DPE_RO_2021_SERVIDOR_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos_de_nivel_superi.pdf",
+      "gabRel": "121_DPE_RO_2021_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos_de_nivel_superi.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "121_DPE_RO_2021_SERVIDOR_Cebraspe/04_prova_conhecimentos_basicos_para_todos_os_cargos_de_nivel_medio.pdf",
+      "gabRel": "121_DPE_RO_2021_SERVIDOR_Cebraspe/05_gabarito_conhecimentos_basicos_para_todos_os_cargos_de_nivel_medio.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "121_DPE_RO_2021_SERVIDOR_Cebraspe/06_prova_conhecimentos_especificos_cargo_13.pdf",
+      "gabRel": "121_DPE_RO_2021_SERVIDOR_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_13.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "122_FUNPRESP_2021_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "122_FUNPRESP_2021_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "122_FUNPRESP_2021_Cebraspe/04_prova_conhecimentos_especificos_cargo_10.pdf",
+      "gabRel": "122_FUNPRESP_2021_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "123_MP_AP_2021_SERVIDOR_Cebraspe/02_prova_cargo_3.pdf",
+      "gabRel": "123_MP_AP_2021_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "124_PC_PB_2021_Cebraspe/02_prova_conhecimentos_complementares_para_os_cargos_de_4_a_13.pdf",
+      "gabRel": "124_PC_PB_2021_Cebraspe/03_gabarito_conhecimentos_complementares_para_os_cargos_de_4_a_13.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "124_PC_PB_2021_Cebraspe/04_prova_conhecimentos_especificos_cargo_7.pdf",
+      "gabRel": "124_PC_PB_2021_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "124_PC_PB_2021_Cebraspe/06_prova_conhecimentos_gerais_para_os_cargos_de_4_a_13.pdf",
+      "gabRel": "124_PC_PB_2021_Cebraspe/07_gabarito_conhecimentos_gerais_para_os_cargos_de_4_a_13.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/02_prova_conhecimentos_especificos_cargo_21.pdf",
+      "gabRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_21.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/04_prova_conhecimentos_especificos_cargo_46.pdf",
+      "gabRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_46.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/06_prova_conhecimentos_gerais_para_os_cargos_7_ao_21_24_25_29_30_e.pdf",
+      "gabRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/07_gabarito_conhecimentos_gerais_para_os_cargos_7_ao_21_24_25_29_30_e.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/08_prova_conhecimentos_gerais_para_os_cargos_41_42_43_46_e_48.pdf",
+      "gabRel": "125_PREF_ESTANCIA_2021_SE_Cebraspe/09_gabarito_conhecimentos_gerais_para_os_cargos_41_42_43_46_e_48.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "127_TCE_RJ_2021_ANALISTA_Cebraspe/02_prova_conhecimentos_basicos.pdf",
+      "gabRel": "127_TCE_RJ_2021_ANALISTA_Cebraspe/03_gabarito_conhecimentos_basicos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "128_TCE_SC_2021_AUDITOR_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos_exceto_cargo_5.pdf",
+      "gabRel": "128_TCE_SC_2021_AUDITOR_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos_exceto_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "128_TCE_SC_2021_AUDITOR_Cebraspe/04_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "128_TCE_SC_2021_AUDITOR_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "129_DPDF_2020_ANALISTA_Cebraspe/02_prova_conhecimentos_especializados_cargo_11.pdf",
+      "gabRel": "129_DPDF_2020_ANALISTA_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "129_DPDF_2020_ANALISTA_Cebraspe/04_prova_conhecimentos_especializados_cargo_10.pdf",
+      "gabRel": "129_DPDF_2020_ANALISTA_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "129_DPDF_2020_ANALISTA_Cebraspe/06_prova_conhecimentos_especializados_cargo_9.pdf",
+      "gabRel": "129_DPDF_2020_ANALISTA_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_9.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "129_DPDF_2020_ANALISTA_Cebraspe/08_prova_conhecimentos_basicos_todos_os_cargos.pdf",
+      "gabRel": "129_DPDF_2020_ANALISTA_Cebraspe/09_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "131_PREF_ARACAJU_SE_2020_AUDITOR_Cebraspe/02_prova_cargo_2_conhecimentos_especificos.pdf",
+      "gabRel": "131_PREF_ARACAJU_SE_2020_AUDITOR_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "131_PREF_ARACAJU_SE_2020_AUDITOR_Cebraspe/04_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "131_PREF_ARACAJU_SE_2020_AUDITOR_Cebraspe/05_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/02_prova_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "gabRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/03_gabarito_conhecimentos_gerais_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/04_prova_conhecimentos_especificos_cargo_9.pdf",
+      "gabRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_9.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/06_prova_conhecimentos_especificos_cargo_10.pdf",
+      "gabRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/08_prova_conhecimentos_especificos_cargo_11.pdf",
+      "gabRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_11.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/10_prova_conhecimentos_especificos_cargo_12.pdf",
+      "gabRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_12.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/12_prova_conhecimentos_especificos_cargo_13.pdf",
+      "gabRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/13_gabarito_conhecimentos_especificos_cargo_13.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/14_prova_conhecimentos_especificos_cargo_14.pdf",
+      "gabRel": "133_TJ_RJ_2020_ANALISTA_Cebraspe/15_gabarito_conhecimentos_especificos_cargo_14.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "134_FUB_2019_Cebraspe/02_prova_conhecimentos_basicos_para_os_cargos_1_2_3_5_e_6.pdf",
+      "gabRel": "134_FUB_2019_Cebraspe/03_gabarito_conhecimentos_basicos_para_os_cargos_1_2_3_5_e_6.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "134_FUB_2019_Cebraspe/04_prova_conhecimentos_especificos_cargo_1.pdf",
+      "gabRel": "134_FUB_2019_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "135_MPC_PA_2019_SERVIDOR_Cebraspe/02_prova_conhecimentos_gerais_para_os_cargos_de_nivel_superior_exce.pdf",
+      "gabRel": "135_MPC_PA_2019_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_gerais_para_os_cargos_de_nivel_superior_exce.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "135_MPC_PA_2019_SERVIDOR_Cebraspe/04_prova_conhecimentos_gerais_para_os_cargos_de_nivel_medio.pdf",
+      "gabRel": "135_MPC_PA_2019_SERVIDOR_Cebraspe/05_gabarito_conhecimentos_gerais_para_os_cargos_de_nivel_medio.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "136_SLU_DF_2019_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "gabRel": "136_SLU_DF_2019_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "136_SLU_DF_2019_Cebraspe/04_prova_conhecimentos_especificos_para_o_cargo_17.pdf",
+      "gabRel": "136_SLU_DF_2019_Cebraspe/05_gabarito_prova_objetiva_conhecimentos_especificos_para_o_cargo_17.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "139_TJ_PA_2019_SERVIDOR_Cebraspe/02_prova_cargo_13.pdf",
+      "gabRel": "139_TJ_PA_2019_SERVIDOR_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_especificos_cargo_13.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "140_CGE_CE_2018_Cebraspe/02_prova_conhecimentos_basicos_para_todos_os_cargos_areas_campos_de.pdf",
+      "gabRel": "140_CGE_CE_2018_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos_para_todos_os_cargos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "140_CGE_CE_2018_Cebraspe/04_prova_conhecimentos_especificos_para_todos_os_cargos_areas_campo.pdf",
+      "gabRel": "140_CGE_CE_2018_Cebraspe/05_gabarito_prova_objetiva_conhecimentos_especificos_para_todos_os_car.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "140_CGE_CE_2018_Cebraspe/06_prova_conhecimentos_especializados_cargo_3.pdf",
+      "gabRel": "140_CGE_CE_2018_Cebraspe/07_gabarito_prova_objetiva_conhecimentos_especializados_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/02_prova_conhecimentos_especificos_cargo_18.pdf",
+      "gabRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_18.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/04_prova_conhecimentos_especificos_cargo_10.pdf",
+      "gabRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/06_prova_conhecimentos_basicos_para_os_cargos_de_16_a_19.pdf",
+      "gabRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/07_gabarito_conhecimentos_basicos_para_os_cargos_de_16_a_19.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/08_prova_conhecimentos_basicos_para_os_cargos_de_1_a_15.pdf",
+      "gabRel": "141_EBSERH_2018_ADMINISTRATIVO_Cebraspe/09_gabarito_conhecimentos_basicos_para_os_cargos_de_1_a_15.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "142_EMAP_2018_Cebraspe/02_prova_conhecimentos_especificos_cargo_7.pdf",
+      "gabRel": "142_EMAP_2018_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "142_EMAP_2018_Cebraspe/04_prova_conhecimentos_basicos_para_todos_os_cargos_de_nivel_superi.pdf",
+      "gabRel": "142_EMAP_2018_Cebraspe/05_gabarito_conhecimentos_basicos_para_o_cargo_de_nivel_medio.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "143_FUB_2018_Cebraspe/02_prova_conhecimentos_especificos_cargo_15.pdf",
+      "gabRel": "143_FUB_2018_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_15.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "143_FUB_2018_Cebraspe/04_prova_conhecimentos_basicos_para_o_cargo_15.pdf",
+      "gabRel": "143_FUB_2018_Cebraspe/05_gabarito_conhecimentos_basicos_para_o_cargo_15.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "143_FUB_2018_Cebraspe/06_prova_conhecimentos_basicos_para_todos_os_cargos_de_nivel_superi.pdf",
+      "gabRel": "143_FUB_2018_Cebraspe/07_gabarito_conhecimentos_basicos_para_todos_os_cargos_de_nivel_superi.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "144_MP_PI_2018_Cebraspe/02_prova_conhecimentos_especificos_cargo_5.pdf",
+      "gabRel": "144_MP_PI_2018_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "144_MP_PI_2018_Cebraspe/04_prova_conhecimentos_basicos_para_todos_os_cargos_de_nivel_superi.pdf",
+      "gabRel": "144_MP_PI_2018_Cebraspe/05_gabarito_prova_objetiva_conhecimentos_basicos_para_os_cargos_de_niv.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "145_PF_2018_Cebraspe/02_prova_conhecimentos_especificos_cargo_5_area_4.pdf",
+      "gabRel": "145_PF_2018_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_especificos_cargo_5.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "145_PF_2018_Cebraspe/04_prova_conhecimentos_basicos_para_o_cargo_2_todas_as_areas.pdf",
+      "gabRel": "145_PF_2018_Cebraspe/05_gabarito_prova_objetiva_conhecimentos_basicos_para_os_cargos_de_2_a.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "146_STJ_2018_Cebraspe/02_prova_conhecimentos_especificos_cargo_10.pdf",
+      "gabRel": "146_STJ_2018_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "146_STJ_2018_Cebraspe/04_prova_conhecimentos_basicos_cargos_10_e_12.pdf",
+      "gabRel": "146_STJ_2018_Cebraspe/05_gabarito_conhecimentos_basicos_para_os_cargos_10_e_12.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "147_TCE_MG_2018_Cebraspe/02_prova_conhecimentos_especializados_cargo_4.pdf",
+      "gabRel": "147_TCE_MG_2018_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_especializados_cargo_4.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "147_TCE_MG_2018_Cebraspe/04_prova_conhecimentos_especificos_cargos_1_2_4_5_e_7.pdf",
+      "gabRel": "147_TCE_MG_2018_Cebraspe/05_gabarito_prova_objetiva_conhecimentos_especificos_para_os_cargos_1.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "148_ABIN_2017_Cebraspe/02_prova_conhecimentos_especificos_cargo_2_area_9.pdf",
+      "gabRel": "148_ABIN_2017_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_2_area_9.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "148_ABIN_2017_Cebraspe/04_prova_conhecimentos_especificos_cargo_2_area_8.pdf",
+      "gabRel": "148_ABIN_2017_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_2_area_8.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "148_ABIN_2017_Cebraspe/06_prova_conhecimentos_especificos_cargo_2_area_7.pdf",
+      "gabRel": "148_ABIN_2017_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_2_area_7.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "148_ABIN_2017_Cebraspe/08_prova_conhecimentos_gerais_cargo_2_areas_de_1_a_10.pdf",
+      "gabRel": "148_ABIN_2017_Cebraspe/09_gabarito_conhecimentos_basicos_para_o_cargo_2_areas_de_1_a_10.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "149_PREF_JP_2017_CGM_Cebraspe/02_prova_conhecimentos_especificos_cargo_3.pdf",
+      "gabRel": "149_PREF_JP_2017_CGM_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_3.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "150_STM_2017_ANALISTA_TECNICO_Cebraspe/02_prova_conhecimentos_especificos_cargo_2.pdf",
+      "gabRel": "150_STM_2017_ANALISTA_TECNICO_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "150_STM_2017_ANALISTA_TECNICO_Cebraspe/04_prova_conhecimentos_basicos_cargo_2.pdf",
+      "gabRel": "150_STM_2017_ANALISTA_TECNICO_Cebraspe/05_gabarito_conhecimentos_basicos_para_o_cargo_2.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "151_TRE_BA_2017_Cebraspe/02_prova_conhecimentos_especificos_cargo_4_analista_judiciario_area.pdf",
+      "gabRel": "151_TRE_BA_2017_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_4_analista_judiciario_area.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "151_TRE_BA_2017_Cebraspe/04_prova_conhecimentos_gerais_cargo_4_analista_judiciario_area_apoi.pdf",
+      "gabRel": "151_TRE_BA_2017_Cebraspe/05_gabarito_conhecimentos_gerais_cargo_1_analista_judiciario_area_judi.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "152_TRF1_2017_SERVIDOR_Cebraspe/02_prova_conhecimentos_especificos_cargo_3_analista_judiciario_area.pdf",
+      "gabRel": "152_TRF1_2017_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_3_analista_judiciario_area.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "152_TRF1_2017_SERVIDOR_Cebraspe/04_prova_conhecimentos_basicos_cargo_3_analista_judiciario_area_apo.pdf",
+      "gabRel": "152_TRF1_2017_SERVIDOR_Cebraspe/05_gabarito_conhecimentos_basicos_cargo_5_analista_judiciario_area_jud.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "153_FUB_2016_1_Cebraspe/02_prova_conhecimentos_especificos_cargo_13_tecnico_de_tecnologia_d.pdf",
+      "gabRel": "153_FUB_2016_1_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_13_tecnico_de_tecnologia_d.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "153_FUB_2016_1_Cebraspe/04_prova_conhecimentos_especificos_cargo_10_assistente_em_tecnologi.pdf",
+      "gabRel": "153_FUB_2016_1_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_10_assistente_em_tecnologi.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "153_FUB_2016_1_Cebraspe/06_prova_conhecimentos_basicos_cargo_10_assistente_em_tecnologia_da.pdf",
+      "gabRel": "153_FUB_2016_1_Cebraspe/07_gabarito_conhecimentos_basicos_cargo_10_assistente_em_tecnologia_da.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "154_FUNPRESP_2016_JUD_Cebraspe/02_prova_conhecimentos_espec_ficos_cargo_5_analista_area_administra.pdf",
+      "gabRel": "154_FUNPRESP_2016_JUD_Cebraspe/03_gabarito_conhecimentos_espec_ficos_cargo_5_analista_rea_administrat.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "154_FUNPRESP_2016_JUD_Cebraspe/04_prova_conhecimentos_basicos_cargo_5_analista_area_administrativa.pdf",
+      "gabRel": "154_FUNPRESP_2016_JUD_Cebraspe/05_gabarito_conhecimentos_b_sicos_cargo_1_analista_rea_administrativa.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "155_SDS_PE_2016_CIENTIFICA_Cebraspe/02_prova_cargo_11_perito_criminal_area_7_cienciasda_computa_o_engen.pdf",
+      "gabRel": "155_SDS_PE_2016_CIENTIFICA_Cebraspe/03_gabarito_cargo_11_perito_criminal_area_7_cienciasda_computa_o_engen.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "155_SDS_PE_2016_CIENTIFICA_Cebraspe/06_prova_conhecimentos_gerais_para_todas_as_areas.pdf",
+      "gabRel": "155_SDS_PE_2016_CIENTIFICA_Cebraspe/07_gabarito_conhecimentos_gerais_para_todas_as_areas.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "155_SDS_PE_2016_CIENTIFICA_Cebraspe/08_prova_conhecimentos_gerais.pdf",
+      "gabRel": "155_SDS_PE_2016_CIENTIFICA_Cebraspe/09_gabarito_conhecimentos_gerais.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/02_prova_conhecimentos_especificos_cargo_40_auxiliar_tecnico_de_con.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_40_auxiliar_tecnico_de_con.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/04_prova_conhecimentos_especificos_cargo_36_auditor_de_controle_ext.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_36_auditor_de_controle_ext.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/06_prova_conhecimentos_especificos_cargo_35_auditor_de_controle_ext.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/07_gabarito_conhecimentos_especificos_cargo_35_auditor_de_controle_ext.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/08_prova_conhecimentos_especificos_cargo_34_auditor_de_controle_ext.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/09_gabarito_conhecimentos_especificos_cargo_34_auditor_de_controle_ext.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/10_prova_conhecimentos_especificos_cargo_33_auditor_de_controle_ext.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/11_gabarito_conhecimentos_especificos_cargo_33_auditor_de_controle_ext.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/12_prova_conhecimentos_especificos_cargo_32_auditor_de_controle_ext.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/13_gabarito_conhecimentos_especificos_cargo_32_auditor_de_controle_ext.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/14_prova_conhecimentos_basicos_cargo_40_auxiliar_tecnico_de_control.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/15_gabarito_conhecimentos_basicos_cargo_40_auxiliar_tecnico_de_control.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "156_TCE_PA_2016_Cebraspe/16_prova_conhecimentos_basicos_cargo_36_auditor_de_controle_externo.pdf",
+      "gabRel": "156_TCE_PA_2016_Cebraspe/17_gabarito_conhecimentos_basicos_cargo_36_auditor_de_controle_externo.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "157_TCE_PR_2016_ANALISTA_Cebraspe/02_prova_conhecimentos_especificos_cargo_8_analista_de_controle_are.pdf",
+      "gabRel": "157_TCE_PR_2016_ANALISTA_Cebraspe/03_gabarito_provisorio_conhecimentos_especificos_cargo_8_analista_de_c.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "157_TCE_PR_2016_ANALISTA_Cebraspe/04_prova_conhecimentos_basicos_cargo_8_analista_de_controle_area_te.pdf",
+      "gabRel": "157_TCE_PR_2016_ANALISTA_Cebraspe/05_gabarito_provisorio_conhecimentos_basicos_cargo_1_analista_de_contr.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "158_TRE_PE_2016_Cebraspe/02_prova_conhecimentos_gerais_cargo_3_analista_judiciario_area_apoi.pdf",
+      "gabRel": "158_TRE_PE_2016_Cebraspe/03_gabarito_conhecimentos_gerais_cargo_3_analista_judiciario_area_apoi.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "159_TCU_2015_AUFC_Cebraspe/02_prova_para_o_cargo_2_tipo_1_conhecimentos_especificos.pdf",
+      "gabRel": "159_TCU_2015_AUFC_Cebraspe/03_gabarito_para_o_cargo_2_tipo_1_conhecimentos_especificos.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "159_TCU_2015_AUFC_Cebraspe/04_prova_para_os_cargos_1_e_2_tipo_1_conhecimentos_gerais.pdf",
+      "gabRel": "159_TCU_2015_AUFC_Cebraspe/05_gabarito_para_os_cargos_1_e_2_tipo_1_conhecimentos_gerais.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "160_TJDFT_2015_SERVIDOR_Cebraspe/02_prova_conhecimentos_especificos_cargo_1_analista_judiciario_area.pdf",
+      "gabRel": "160_TJDFT_2015_SERVIDOR_Cebraspe/03_gabarito_conhecimentos_especificos_cargo_1_analista_judiciario_area.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "160_TJDFT_2015_SERVIDOR_Cebraspe/04_prova_conhecimentos_especificos_cargo_4_analista_judiciario_area.pdf",
+      "gabRel": "160_TJDFT_2015_SERVIDOR_Cebraspe/05_gabarito_conhecimentos_especificos_cargo_4_analista_judiciario_area.pdf",
+      "kind": "cebraspe"
+    },
+    {
+      "examRel": "160_TJDFT_2015_SERVIDOR_Cebraspe/06_prova_conhecimentos_basicos_cargos_1_e_4.pdf",
+      "gabRel": "160_TJDFT_2015_SERVIDOR_Cebraspe/07_gabarito_conhecimentos_basicos_cargos_1_e_4.pdf",
+      "kind": "cebraspe"
+    }
+  ],
+  "mergedSpecs": [
+    {
+      "examRel": "120_BANESE_2021_Cebraspe/02_prova_cargo_1.pdf",
+      "gabRels": [
+        "120_BANESE_2021_Cebraspe/03_gabarito_conhecimentos_basicos_cargo_1.pdf",
+        "120_BANESE_2021_Cebraspe/04_gabarito_conhecimentos_especificos_cargo_1.pdf"
+      ]
+    },
+    {
+      "examRel": "126_SERPRO_2021_Cebraspe/02_prova_cargo_1.pdf",
+      "gabRels": [
+        "126_SERPRO_2021_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+        "126_SERPRO_2021_Cebraspe/04_gabarito_conhecimentos_especificos_cargo_1.pdf"
+      ]
+    },
+    {
+      "examRel": "126_SERPRO_2021_Cebraspe/05_prova_cargo_2.pdf",
+      "gabRels": [
+        "126_SERPRO_2021_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+        "126_SERPRO_2021_Cebraspe/06_gabarito_conhecimentos_especificos_cargo_2.pdf"
+      ]
+    },
+    {
+      "examRel": "130_ME_2020_PSS_Cebraspe/02_prova_cargo_2.pdf",
+      "gabRels": [
+        "130_ME_2020_PSS_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos.pdf",
+        "130_ME_2020_PSS_Cebraspe/04_gabarito_prova_objetiva_conhecimentos_especificos_cargo_2.pdf"
+      ]
+    },
+    {
+      "examRel": "130_ME_2020_PSS_Cebraspe/05_prova_cargo_3.pdf",
+      "gabRels": [
+        "130_ME_2020_PSS_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos.pdf",
+        "130_ME_2020_PSS_Cebraspe/06_gabarito_prova_objetiva_conhecimentos_especificos_cargo_3.pdf"
+      ]
+    },
+    {
+      "examRel": "130_ME_2020_PSS_Cebraspe/07_prova_cargo_6.pdf",
+      "gabRels": [
+        "130_ME_2020_PSS_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos.pdf",
+        "130_ME_2020_PSS_Cebraspe/08_gabarito_prova_objetiva_conhecimentos_especificos_cargo_6.pdf"
+      ]
+    },
+    {
+      "examRel": "130_ME_2020_PSS_Cebraspe/09_prova_cargo_7.pdf",
+      "gabRels": [
+        "130_ME_2020_PSS_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos.pdf",
+        "130_ME_2020_PSS_Cebraspe/10_gabarito_prova_objetiva_conhecimentos_especificos_cargo_7.pdf"
+      ]
+    },
+    {
+      "examRel": "132_TCE_RJ_2020_Cebraspe/02_prova_cargo_4.pdf",
+      "gabRels": [
+        "132_TCE_RJ_2020_Cebraspe/03_gabarito_conhecimentos_basicos_para_todos_os_cargos.pdf",
+        "132_TCE_RJ_2020_Cebraspe/04_gabarito_conhecimentos_especificos_cargo_4.pdf"
+      ]
+    },
+    {
+      "examRel": "137_TCE_RO_2019_Cebraspe/02_prova_cargo_1.pdf",
+      "gabRels": [
+        "137_TCE_RO_2019_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos_para_todos_os_cargos.pdf",
+        "137_TCE_RO_2019_Cebraspe/04_gabarito_prova_objetiva_conhecimentos_especificos_cargo_1.pdf"
+      ]
+    },
+    {
+      "examRel": "138_TJ_AM_2019_SERVIDOR_Cebraspe/02_prova_cargo_1.pdf",
+      "gabRels": [
+        "138_TJ_AM_2019_SERVIDOR_Cebraspe/03_gabarito_prova_objetiva_conhecimentos_basicos_para_o_cargo_1.pdf",
+        "138_TJ_AM_2019_SERVIDOR_Cebraspe/04_gabarito_prova_objetiva_conhecimentos_especificos_cargo_1.pdf"
+      ]
+    },
+    {
+      "examRel": "138_TJ_AM_2019_SERVIDOR_Cebraspe/05_prova_cargo_13.pdf",
+      "gabRels": [
+        "138_TJ_AM_2019_SERVIDOR_Cebraspe/06_gabarito_prova_objetiva_conhecimentos_basicos_para_os_cargos_13_e_1.pdf",
+        "138_TJ_AM_2019_SERVIDOR_Cebraspe/07_gabarito_prova_objetiva_conhecimentos_especificos_cargo_13.pdf"
+      ]
+    },
+    {
+      "examRel": "138_TJ_AM_2019_SERVIDOR_Cebraspe/08_prova_cargo_14.pdf",
+      "gabRels": [
+        "138_TJ_AM_2019_SERVIDOR_Cebraspe/06_gabarito_prova_objetiva_conhecimentos_basicos_para_os_cargos_13_e_1.pdf",
+        "138_TJ_AM_2019_SERVIDOR_Cebraspe/09_gabarito_prova_objetiva_conhecimentos_especificos_cargo_14.pdf"
+      ]
+    }
+  ]
+}

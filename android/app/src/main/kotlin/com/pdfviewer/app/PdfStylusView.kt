@@ -66,7 +66,13 @@ class PdfStylusView(context: Context) : View(context) {
         return if (swDp >= 600) TABLET_MIN_ZOOM else MIN_ZOOM
     }
 
-    fun getMaxZoom(): Float = MAX_ZOOM
+    fun getMaxZoom(): Float {
+        if (pages.isEmpty() || width <= 0) return MAX_ZOOM
+        val p = pages.getOrNull(currentPage - 1) ?: pages.first()
+        if (p.w <= 0f) return MAX_ZOOM
+        val pad = if (width < 800) 24f else 56f
+        return ((width - pad) / p.w).coerceIn(getMinZoom(), 4.5f)
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val renderExecutor = Executors.newSingleThreadExecutor()
@@ -161,7 +167,7 @@ class PdfStylusView(context: Context) : View(context) {
             if (scrollDir != 0) {
                 val holdSec = ((now - scrollHoldStartMs) / 1000f).coerceAtLeast(0f)
                 val ramp = (holdSec / 0.35f).coerceIn(0f, 1f)
-                val targetPxPerSec = (280f + 770f * ramp) * density * scrollDir
+                val targetPxPerSec = (140f + 380f * ramp) * density * scrollDir
                 val accel = 1f - exp(-dt * 12f)
                 scrollVelPxPerSec += (targetPxPerSec - scrollVelPxPerSec) * accel
             } else {
@@ -216,7 +222,7 @@ class PdfStylusView(context: Context) : View(context) {
             if (activeIsStylus) return false
             val factor = detector.scaleFactor
             if (factor <= 0f || factor.isNaN()) return false
-            val nextZ = (zoom * factor).coerceIn(getMinZoom(), MAX_ZOOM)
+            val nextZ = (zoom * factor).coerceIn(getMinZoom(), getMaxZoom())
             val focusX = detector.focusX
             val focusY = detector.focusY
             val wx = camX + (focusX - width / 2f) / zoom
@@ -363,9 +369,7 @@ class PdfStylusView(context: Context) : View(context) {
 
     fun fitWidth(notify: Boolean = true) {
         if (pages.isEmpty() || width <= 0) return
-        val p = pages.getOrNull(currentPage - 1) ?: pages.first()
-        val pad = if (width < 800) 24f else 56f
-        zoom = ((width - pad) / p.w).coerceIn(getMinZoom(), 4.5f)
+        zoom = getMaxZoom()
         camX = 0f
         clampCamera()
         if (notify) listener?.onZoomChanged(zoom)
@@ -373,7 +377,7 @@ class PdfStylusView(context: Context) : View(context) {
     }
 
     fun zoomBy(factor: Float) {
-        zoom = (zoom * factor).coerceIn(getMinZoom(), MAX_ZOOM)
+        zoom = (zoom * factor).coerceIn(getMinZoom(), getMaxZoom())
         clampCamera()
         listener?.onZoomChanged(zoom)
         invalidate()
@@ -870,9 +874,11 @@ class PdfStylusView(context: Context) : View(context) {
         if (oldw == 0 && w > 0 && pages.isNotEmpty()) {
             fitWidth(true)
         } else {
-            val clampedZ = zoom.coerceIn(getMinZoom(), MAX_ZOOM)
+            val clampedZ = zoom.coerceIn(getMinZoom(), getMaxZoom())
             if (clampedZ != zoom) {
                 zoom = clampedZ
+                listener?.onZoomChanged(zoom)
+            } else if (oldw != w) {
                 listener?.onZoomChanged(zoom)
             }
             clampCamera()
