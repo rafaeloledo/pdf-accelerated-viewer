@@ -746,7 +746,7 @@ for (const [docUrl, mapped] of Object.entries(out)) {
       responseTimestamps: {},
       explanations: {},
       tags: [],
-      showResults: true,
+      showResults: false,
       updatedAt: now,
     };
     mergedCount++;
@@ -765,7 +765,7 @@ for (const [docUrl, mapped] of Object.entries(out)) {
       key: { ...mapped.key },
       explanations: cur.explanations && typeof cur.explanations === "object" && !Array.isArray(cur.explanations) ? cur.explanations : {},
       tags: Array.isArray(cur.tags) ? cur.tags : [],
-      showResults: true,
+      showResults: false,
       updatedAt: now,
     };
     mergedCount++;

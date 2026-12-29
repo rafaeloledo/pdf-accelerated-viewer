@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -153,6 +153,7 @@ const STATE_FILE = path.join(STATE_DIR, "state.json");
 const DRAWINGS_FILE = path.join(STATE_DIR, "drawings.json");
 const ANSWERS_FILE = path.join(STATE_DIR, "answers.json");
 const ANSWER_KEYS_FILE = path.join(STATE_DIR, "answer-keys.json");
+const EXPLANATIONS_FILE = path.join(STATE_DIR, "explanations.json");
 
 mkdirSync(PDF_ROOT, { recursive: true });
 mkdirSync(STATE_DIR, { recursive: true });
@@ -162,10 +163,12 @@ type JsonObj = Record<string, unknown>;
 const DEFAULT_APP_STATE: JsonObj = {
   sidebarOpen: true,
   sidebarWidth: 320,
+  answerPanelWidth: 336,
   activePane: "primary",
   splitOpen: false,
   primaryDoc: null,
   secondaryDoc: null,
+  unsyncedDocs: [],
   pages: {},
   view: {
     layoutMode: "stream",
@@ -326,7 +329,7 @@ function normalizeAnswerSheet(raw: unknown, preserveUpdatedAt = false): AnswerSh
   const total = Math.max(1, Math.min(300, Number.isFinite(totalRaw) ? totalRaw : 60));
   const penaltyRaw = typeof raw.penalty === "number" ? raw.penalty : 0;
   const penalty = Math.max(0, Math.min(5, Number.isFinite(penaltyRaw) ? penaltyRaw : 0));
-  const showResults = typeof raw.showResults === "boolean" ? raw.showResults : true;
+  const showResults = Boolean(raw.showResults);
   const rawUpdatedAt = typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
     ? Math.round(raw.updatedAt)
     : Date.now();
@@ -417,7 +420,7 @@ function buildMergedAnswerSheet(docKey: string): {
         responseTimestamps: {},
         explanations: {},
         tags: [],
-        showResults: true,
+        showResults: false,
         updatedAt: 0,
       },
       mappedKey,
@@ -432,12 +435,31 @@ function buildMergedAnswerSheet(docKey: string): {
         total: Object.keys(existing.responses).length === 0 ? mapped.total : Math.max(existing.total, mapped.total),
         penalty: Object.keys(existing.responses).length === 0 ? mapped.penalty : existing.penalty,
         key: { ...mapped.key },
-        showResults: true,
       },
       mappedKey,
     };
   }
   return { sheet: existing, mappedKey };
+}
+
+let explanationsStore: Record<string, Record<string, unknown>> = {};
+let explanationsMtimeMs = 0;
+
+function getExplanationsStore(): Record<string, Record<string, unknown>> {
+  try {
+    if (!existsSync(EXPLANATIONS_FILE)) {
+      explanationsStore = {};
+      explanationsMtimeMs = 0;
+      return explanationsStore;
+    }
+    const st = statSync(EXPLANATIONS_FILE);
+    if (st.mtimeMs !== explanationsMtimeMs) {
+      const parsed = readJsonFile<Record<string, Record<string, unknown>>>(EXPLANATIONS_FILE, {});
+      explanationsStore = isPlainObject(parsed) ? parsed : {};
+      explanationsMtimeMs = st.mtimeMs;
+    }
+  } catch {}
+  return explanationsStore;
 }
 
 let appState: JsonObj = deepMerge(DEFAULT_APP_STATE, readJsonFile<JsonObj>(STATE_FILE, {}));
@@ -801,6 +823,7 @@ interface PdfDocEntry {
   sizeBytes: number;
   modifiedAt: number;
   url: string;
+  unsynced?: boolean;
 }
 
 function prettifyTitle(filename: string): string {
@@ -882,6 +905,27 @@ async function buildCatalog(): Promise<{ root: string; totalFiles: number; total
   const files: PdfDocEntry[] = [];
   await scanPdfs(PDF_ROOT, "", files);
   files.sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name, "pt-BR"));
+  const unsyncedList = Array.isArray(appState.unsyncedDocs)
+    ? new Set(appState.unsyncedDocs.filter((x): x is string => typeof x === "string"))
+    : new Set<string>();
+  const expStore = getExplanationsStore();
+  let unsyncedChanged = false;
+  for (const f of files) {
+    if (!unsyncedList.has(f.url)) continue;
+    const hasKey = Boolean(answerKeysStore[f.url]);
+    const expItems = expStore[f.url];
+    const hasExp = isPlainObject(expItems) && Object.keys(expItems).length > 0;
+    if (hasKey && hasExp) {
+      unsyncedList.delete(f.url);
+      unsyncedChanged = true;
+    } else {
+      f.unsynced = true;
+    }
+  }
+  if (unsyncedChanged) {
+    appState.unsyncedDocs = [...unsyncedList];
+    scheduleSaveState();
+  }
   const totalBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0);
   return { root: PDF_ROOT, totalFiles: files.length, totalBytes, files };
 }
@@ -1070,7 +1114,18 @@ async function handleUploadPdf(req: Request): Promise<Response> {
       sizeBytes: info.size,
       modifiedAt: Math.round(info.mtimeMs),
       url: encodeUrlPath(rel),
+      unsynced: true,
     };
+
+    const prevUnsynced = Array.isArray(appState.unsyncedDocs)
+      ? appState.unsyncedDocs.filter((x): x is string => typeof x === "string")
+      : [];
+    if (!prevUnsynced.includes(doc.url)) {
+      appState.unsyncedDocs = [...prevUnsynced, doc.url];
+      appState.updatedAt = Date.now();
+      scheduleSaveState();
+      broadcastEvent("state", { state: appState, patch: { unsyncedDocs: appState.unsyncedDocs }, clientId: "upload" });
+    }
 
     const catalog = await buildCatalog();
     broadcastEvent("catalog", { action: "added", file: doc });
@@ -1100,6 +1155,10 @@ async function handleDeletePdf(relParts: string[]): Promise<Response> {
   }
 
   let stateChanged = false;
+  if (Array.isArray(appState.unsyncedDocs) && appState.unsyncedDocs.includes(docUrl)) {
+    appState.unsyncedDocs = appState.unsyncedDocs.filter((u) => u !== docUrl);
+    stateChanged = true;
+  }
   if (isPlainObject(appState.pages) && docUrl in appState.pages) {
     delete (appState.pages as JsonObj)[docUrl];
     stateChanged = true;
@@ -1260,6 +1319,29 @@ function startServer(port: number) {
       if (pathname === "/api/analytics" && req.method === "GET") {
         const analytics = await buildAnalyticsPayload();
         return Response.json(analytics, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (pathname === "/api/explanations" && req.method === "GET") {
+        const store = getExplanationsStore();
+        const docs = Object.entries(store).map(([docUrl, items]) => ({
+          docUrl,
+          count: isPlainObject(items) ? Object.keys(items).length : 0,
+        }));
+        const totalQuestions = docs.reduce((s, d) => s + d.count, 0);
+        return Response.json({ docs: docs.length, totalQuestions, items: docs }, { headers: { "Cache-Control": "no-store" } });
+      }
+
+      if (pathname.startsWith("/api/explanations/") && req.method === "GET") {
+        let docKey: string;
+        try {
+          docKey = decodeURIComponent(pathname.slice("/api/explanations/".length));
+        } catch {
+          return new Response("Bad Request", { status: 400 });
+        }
+        if (!docKey) return new Response("Bad Request", { status: 400 });
+        const store = getExplanationsStore();
+        const items = isPlainObject(store[docKey]) ? store[docKey] : {};
+        return Response.json({ docKey, items }, { headers: { "Cache-Control": "no-store" } });
       }
 
       if (pathname === "/api/answer-keys" && req.method === "GET") {

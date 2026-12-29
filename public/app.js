@@ -1,5 +1,5 @@
 import { GpuPdfViewport } from "/gpu-pdf-viewport.js?v=36";
-import { createAnswerSheetController } from "/answer-sheet.js?v=10";
+import { createAnswerSheetController } from "/answer-sheet.js?v=12";
 import { createBiDashboardController } from "/bi-dashboard.js?v=3";
 import { fuzzyScore } from "/fuzzy-search.js?v=1";
 
@@ -46,6 +46,7 @@ const els = {
   btnScrollUp: $("btn-scroll-up"),
   btnScrollDown: $("btn-scroll-down"),
   viewportGrid: $("viewport-grid"),
+  answerResizer: $("answer-resizer"),
   answerPanel: $("answer-panel"),
   drawSwatches: $("draw-swatches"),
   inputDrawColor: $("input-draw-color"),
@@ -481,6 +482,125 @@ function setSidebarOpen(open, sync = true) {
 
 initSidebarResizer();
 
+const ANSWER_MIN_WIDTH = 260;
+const ANSWER_DEFAULT_WIDTH = 336;
+const ANSWER_MAX_WIDTH = 680;
+let preferredAnswerWidth = ANSWER_DEFAULT_WIDTH;
+
+function getAnswerMaxWidth() {
+  return Math.max(ANSWER_MIN_WIDTH, Math.min(ANSWER_MAX_WIDTH, Math.floor(window.innerWidth * 0.6)));
+}
+
+function clampAnswerWidth(width) {
+  const num = typeof width === "number" && Number.isFinite(width) ? Math.round(width) : ANSWER_DEFAULT_WIDTH;
+  return Math.max(ANSWER_MIN_WIDTH, Math.min(getAnswerMaxWidth(), num));
+}
+
+function setAnswerWidth(width, sync = true, delayMs = 0) {
+  const raw = typeof width === "number" && Number.isFinite(width) ? Math.round(width) : ANSWER_DEFAULT_WIDTH;
+  const normalized = Math.max(ANSWER_MIN_WIDTH, Math.min(ANSWER_MAX_WIDTH, raw));
+  preferredAnswerWidth = normalized;
+  const visual = clampAnswerWidth(normalized);
+  els.answerPanel?.style.setProperty("--answer-width", `${visual}px`);
+  if (els.answerResizer) {
+    els.answerResizer.setAttribute("aria-valuemin", String(ANSWER_MIN_WIDTH));
+    els.answerResizer.setAttribute("aria-valuemax", String(getAnswerMaxWidth()));
+    els.answerResizer.setAttribute("aria-valuenow", String(visual));
+  }
+  if (sync) {
+    pushState({ answerPanelWidth: normalized }, delayMs);
+  }
+}
+
+function initAnswerResizer() {
+  const resizer = els.answerResizer;
+  const panel = els.answerPanel;
+  if (!resizer || !panel) return;
+  let dragState = null;
+
+  const stopDrag = (commit) => {
+    if (!dragState) return;
+    const { pointerId, startWidth } = dragState;
+    dragState = null;
+    resizer.classList.remove("is-dragging");
+    document.body.classList.remove("is-resizing-answer");
+    try {
+      if (resizer.hasPointerCapture(pointerId)) resizer.releasePointerCapture(pointerId);
+    } catch {}
+    if (commit) {
+      const finalWidth = Math.round(panel.getBoundingClientRect().width);
+      if (Math.abs(finalWidth - startWidth) >= 1) {
+        setAnswerWidth(finalWidth, true, 0);
+        scheduleAutoFitWidth(0);
+      }
+    }
+  };
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (isDrawerLayout() || panel.classList.contains("hidden")) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    const startWidth = panel.getBoundingClientRect().width;
+    dragState = { pointerId: e.pointerId, startX: e.clientX, startWidth };
+    resizer.classList.add("is-dragging");
+    document.body.classList.add("is-resizing-answer");
+    try {
+      resizer.setPointerCapture(e.pointerId);
+    } catch {}
+  });
+
+  resizer.addEventListener("pointermove", (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    setAnswerWidth(dragState.startWidth + (dragState.startX - e.clientX), false);
+  });
+
+  resizer.addEventListener("pointerup", (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    stopDrag(true);
+  });
+
+  resizer.addEventListener("pointercancel", (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    stopDrag(true);
+  });
+
+  resizer.addEventListener("lostpointercapture", () => stopDrag(true));
+
+  resizer.addEventListener("dblclick", () => {
+    if (isDrawerLayout() || panel.classList.contains("hidden")) return;
+    setAnswerWidth(ANSWER_DEFAULT_WIDTH, true);
+    scheduleAutoFitWidth(0);
+  });
+
+  resizer.addEventListener("keydown", (e) => {
+    if (isDrawerLayout() || panel.classList.contains("hidden")) return;
+    const step = e.shiftKey ? 48 : 16;
+    const current = clampAnswerWidth(preferredAnswerWidth);
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setAnswerWidth(current + step, true, 120);
+      scheduleAutoFitWidth(0);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setAnswerWidth(current - step, true, 120);
+      scheduleAutoFitWidth(0);
+    } else if (e.key === "Home" || e.key === "Enter") {
+      e.preventDefault();
+      setAnswerWidth(ANSWER_DEFAULT_WIDTH, true);
+      scheduleAutoFitWidth(0);
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    const visual = clampAnswerWidth(preferredAnswerWidth);
+    panel.style.setProperty("--answer-width", `${visual}px`);
+    resizer.setAttribute("aria-valuemax", String(getAnswerMaxWidth()));
+    resizer.setAttribute("aria-valuenow", String(visual));
+  });
+}
+
+initAnswerResizer();
+
 drawerMq.addEventListener("change", () => {
   const isOpen = !els.sidebar.classList.contains("collapsed");
   els.sidebarBackdrop.classList.toggle("hidden", !isOpen || !isDrawerLayout());
@@ -864,7 +984,7 @@ function renderCatalog() {
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", String(Boolean(isCurrent)));
     row.dataset.index = String(i);
-    row.className = `file-row${isActive ? " active" : ""}${isCurrent ? " is-current" : ""}`;
+    row.className = `file-row${isActive ? " active" : ""}${isCurrent ? " is-current" : ""}${file.unsynced ? " is-unsynced" : ""}`;
     if (isCurrent) {
       els.catalogList.setAttribute("aria-activedescendant", row.id);
     }
@@ -872,6 +992,7 @@ function renderCatalog() {
       <div class="file-main">
         <div class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.title)}</div>
         <div class="file-sub">
+          ${file.unsynced ? `<span class="unsynced-tag" title="PDF adicionado pela UI — sincronize pelo chat para mapear gabarito e explicações">Não sincronizado</span>` : ""}
           ${file.folder ? `<span class="folder-tag">${escapeHtml(file.folder)}</span>` : ""}
           <span>${formatBytes(file.sizeBytes)}</span>
         </div>
@@ -964,6 +1085,9 @@ function applySyncedState(state, patch = null) {
     }
     if (has(["sidebarWidth"]) && typeof state.sidebarWidth === "number") {
       setSidebarWidth(state.sidebarWidth, false);
+    }
+    if (has(["answerPanelWidth"]) && typeof state.answerPanelWidth === "number") {
+      setAnswerWidth(state.answerPanelWidth, false);
     }
 
     if (has(["search"])) {

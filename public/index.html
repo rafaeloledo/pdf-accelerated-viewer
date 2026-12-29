@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>PDF Dispatcher — Leitor e Editor WebGL2</title>
-  <link rel="stylesheet" href="/styles.css?v=28" />
+  <link rel="stylesheet" href="/styles.css?v=32" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -274,6 +274,18 @@
         </section>
 
         <!-- Answer Sheet / Response Tracking Panel -->
+        <div
+          id="answer-resizer"
+          class="answer-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar painel de respostas"
+          aria-valuemin="260"
+          aria-valuemax="680"
+          aria-valuenow="336"
+          tabindex="0"
+          title="Arraste para redimensionar (duplo clique para restaurar)"
+        ></div>
         <aside id="answer-panel" class="answer-panel hidden" aria-label="Folha de respostas">
           <div class="answer-header">
             <div class="answer-header-info">
@@ -553,14 +565,17 @@
     </div>
   </div>
 
-  <!-- Option Explanation Modal -->
+  <!-- Question AI Explanation Modal (Read-only) -->
   <div id="explanation-modal" class="exp-modal hidden" role="dialog" aria-modal="true" aria-labelledby="exp-modal-title">
     <div class="exp-card">
       <header class="exp-header">
         <div class="exp-header-left">
           <span class="exp-info-badge" aria-hidden="true">i</span>
           <div class="exp-title-wrap">
-            <h2 id="exp-modal-title">Questão 01 — Alternativa A</h2>
+            <div class="exp-title-row">
+              <h2 id="exp-modal-title">Questão 01</h2>
+              <span class="exp-ai-pill">Explicação por IA</span>
+            </div>
             <p id="exp-modal-sub" class="muted">Documento ativo</p>
           </div>
         </div>
@@ -573,21 +588,30 @@
 
       <div id="exp-modal-context" class="exp-context"></div>
 
-      <label class="exp-body" for="exp-textarea">
-        <span class="exp-label">Explicação / Anotação da alternativa</span>
-        <textarea id="exp-textarea" rows="8" maxlength="4000" placeholder="Escreva por que esta alternativa está certa ou errada, fundamentos legais, fórmulas ou observações..."></textarea>
-      </label>
-
-      <footer class="exp-footer">
-        <span id="exp-save-status" class="muted">Salvo automaticamente</span>
-        <div class="exp-footer-actions">
-          <button id="btn-exp-clear" type="button" class="btn-ans-action is-danger">Limpar</button>
-          <button id="btn-exp-done" type="button" class="btn-ans-action is-primary">Fechar</button>
+      <div class="exp-body exp-body-readonly">
+        <div id="exp-snippet-wrap" class="exp-section hidden">
+          <span class="exp-label">Enunciado extraído</span>
+          <p id="exp-snippet" class="exp-snippet"></p>
         </div>
-      </footer>
+
+        <div id="exp-correct-wrap" class="exp-section hidden">
+          <span class="exp-label">Alternativa correta</span>
+          <p id="exp-correct-text" class="exp-correct-text"></p>
+        </div>
+
+        <div class="exp-section">
+          <span class="exp-label">Explicação por IA</span>
+          <p id="exp-explanation-text" class="exp-explanation-text"></p>
+        </div>
+
+        <div id="exp-links-wrap" class="exp-section hidden">
+          <span class="exp-label">Links úteis</span>
+          <ul id="exp-links-list" class="exp-links-list"></ul>
+        </div>
+      </div>
     </div>
   </div>
 
-  <script type="module" src="/app.js?v=74"></script>
+  <script type="module" src="/app.js?v=77"></script>
 </body>
 </html>

@@ -72,7 +72,7 @@ function createDefaultSheet() {
     responseTimestamps: {},
     explanations: {},
     tags: [],
-    showResults: true,
+    showResults: false,
     updatedAt: 0,
   };
 }
@@ -121,7 +121,7 @@ function normalizeSheet(raw) {
     responseTimestamps,
     explanations: normalizeExplanations(raw.explanations),
     tags,
-    showResults: typeof raw.showResults === "boolean" ? raw.showResults : true,
+    showResults: Boolean(raw.showResults),
     updatedAt: Number(raw.updatedAt) || 0,
   };
 }
@@ -255,15 +255,18 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
   const expSub = document.getElementById("exp-modal-sub");
   const expStatus = document.getElementById("exp-modal-status");
   const expContext = document.getElementById("exp-modal-context");
-  const expTextarea = document.getElementById("exp-textarea");
-  const expSaveStatus = document.getElementById("exp-save-status");
+  const expSnippetWrap = document.getElementById("exp-snippet-wrap");
+  const expSnippet = document.getElementById("exp-snippet");
+  const expCorrectWrap = document.getElementById("exp-correct-wrap");
+  const expCorrectText = document.getElementById("exp-correct-text");
+  const expExplanationText = document.getElementById("exp-explanation-text");
+  const expLinksWrap = document.getElementById("exp-links-wrap");
+  const expLinksList = document.getElementById("exp-links-list");
   const btnExpClose = document.getElementById("btn-exp-close");
-  const btnExpDone = document.getElementById("btn-exp-done");
-  const btnExpClear = document.getElementById("btn-exp-clear");
 
-  let expTarget = null; // { q, opt }
+  let expTarget = null; // q string
   let expCloseTimer = null;
-  let expInputTimer = null;
+  let aiExplanationsCache = new Map(); // docUrl -> Record<q, obj>
 
   let isOpen = false;
   try {
@@ -514,9 +517,6 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
       const optsEl = document.createElement("div");
       optsEl.className = "ans-opts";
       for (const opt of options) {
-        const optWrap = document.createElement("div");
-        optWrap.className = "ans-opt-wrap";
-
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "ans-bubble";
@@ -528,25 +528,20 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
         } else if (isGrading && resp === opt && ans && ans !== "X" && ans !== opt) {
           btn.classList.add("wrong");
         }
-        optWrap.appendChild(btn);
-
-        const expKey = `${k}:${opt}`;
-        const hasExp = Boolean(sheet.explanations[expKey] && sheet.explanations[expKey].trim());
-        const infoBtn = document.createElement("button");
-        infoBtn.type = "button";
-        infoBtn.className = `ans-info-btn${hasExp ? " has-note" : ""}`;
-        infoBtn.dataset.q = k;
-        infoBtn.dataset.opt = opt;
-        infoBtn.title = hasExp
-          ? `Ver/editar explicação da alternativa ${opt} (Q${q})`
-          : `Adicionar explicação da alternativa ${opt} (Q${q})`;
-        infoBtn.setAttribute("aria-label", `Explicação da questão ${q} alternativa ${opt}`);
-        infoBtn.textContent = "i";
-        optWrap.appendChild(infoBtn);
-
-        optsEl.appendChild(optWrap);
+        optsEl.appendChild(btn);
       }
       row.appendChild(optsEl);
+
+      const docExps = activeDocUrl ? aiExplanationsCache.get(activeDocUrl) : null;
+      const hasAiExp = Boolean(docExps && docExps[k]);
+      const infoBtn = document.createElement("button");
+      infoBtn.type = "button";
+      infoBtn.className = `ans-info-btn${hasAiExp ? " has-note" : ""}`;
+      infoBtn.dataset.q = k;
+      infoBtn.title = `Explicação por IA — Questão ${q}`;
+      infoBtn.setAttribute("aria-label", `Explicação por IA da questão ${q}`);
+      infoBtn.textContent = "i";
+      row.appendChild(infoBtn);
 
       if (isGrading && ans) {
         const badge = document.createElement("span");
@@ -667,7 +662,7 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
             sheet.total = serverSheet.total;
             sheet.penalty = serverSheet.penalty;
           }
-          sheet.showResults = true;
+          sheet.showResults = false;
           writeLocalSheet(docUrl, cloneSheet(sheet));
         }
         sendSheetToServer(docUrl, cloneSheet(sheet));
@@ -690,6 +685,7 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
         btnKeyToggle.title = "Cadastrar ou colar gabarito oficial";
       }
       render();
+      ensureAiExplanationsLoaded(docUrl);
     } catch {
       if (seq === fetchSeq) render();
     }
@@ -872,7 +868,7 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
     if (Object.keys(sheet.key).length === 0) return;
     if (!confirm("Limpar o gabarito oficial deste PDF?")) return;
     sheet.key = {};
-    sheet.showResults = true;
+    sheet.showResults = false;
     filterMode = "all";
     keyInput.value = "";
     keyStatus.textContent = "Gabarito removido.";
@@ -901,88 +897,135 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
     renderRows();
   });
 
+  async function ensureAiExplanationsLoaded(docUrl) {
+    if (!docUrl || docUrl.startsWith("local://")) return {};
+    if (aiExplanationsCache.has(docUrl)) return aiExplanationsCache.get(docUrl);
+    try {
+      const res = await fetch(`/api/explanations/${encodeURIComponent(docUrl)}`);
+      if (!res.ok) return {};
+      const data = await res.json();
+      const items = data && typeof data.items === "object" && data.items ? data.items : {};
+      aiExplanationsCache.set(docUrl, items);
+      if (activeDocUrl === docUrl) renderRows();
+      return items;
+    } catch {
+      return {};
+    }
+  }
+
   function isExplanationOpen() {
     return Boolean(expTarget && expModal && !expModal.classList.contains("hidden"));
   }
 
-  function saveExplanationText(immediate = false) {
-    if (!expTarget || !expTextarea) return;
-    const key = `${expTarget.q}:${expTarget.opt}`;
-    const value = expTextarea.value.slice(0, 4000);
-    if (value.trim()) {
-      sheet.explanations[key] = value;
-    } else {
-      delete sheet.explanations[key];
-    }
-    if (expSaveStatus) {
-      expSaveStatus.textContent = value.trim() ? "Salvo automaticamente" : "Sem explicação salva";
-    }
-    renderRows();
-    schedulePush(immediate);
-  }
-
-  function openExplanationModal(q, opt) {
-    if (!expModal || !expTextarea) return;
-    if (expCloseTimer) {
-      clearTimeout(expCloseTimer);
-      expCloseTimer = null;
-    }
-    expTarget = { q, opt };
-    const optionLabel = sheet.mode === "ce" ? (opt === "C" ? "Certo (C)" : "Errado (E)") : `Alternativa ${opt}`;
-    expTitle.textContent = `Questão ${String(q).padStart(2, "0")} — ${optionLabel}`;
-    expSub.textContent = activeDocTitle || "Documento ativo";
-
+  function populateExplanationModal(q, item) {
     const resp = sheet.responses[q] || null;
     const ans = sheet.key[q] || null;
-    const isGrading = countKeysInRange() > 0 && sheet.showResults;
+    const hasKey = countKeysInRange() > 0;
+    const isGrading = hasKey && sheet.showResults;
+    const keyHidden = hasKey && !sheet.showResults;
+
+    expTitle.textContent = `Questão ${String(q).padStart(2, "0")}`;
+    expSub.textContent = activeDocTitle || "Documento ativo";
 
     expStatus.className = "exp-status-pill";
     if (isGrading && ans === "X") {
       expStatus.textContent = "Anulada";
       expStatus.classList.add("is-nullified");
-    } else if (isGrading && ans === opt) {
-      expStatus.textContent = resp === opt ? "Acertou ✓" : "Gabarito";
+    } else if (isGrading && ans && resp === ans) {
+      expStatus.textContent = "Acertou ✓";
       expStatus.classList.add("is-hit");
-    } else if (isGrading && resp === opt && ans && ans !== opt) {
+    } else if (isGrading && ans && resp && resp !== ans) {
       expStatus.textContent = "Errou ✕";
       expStatus.classList.add("is-miss");
-    } else if (resp === opt) {
-      expStatus.textContent = "Marcada";
+    } else if (isGrading && ans && !resp) {
+      expStatus.textContent = "Em branco";
+    } else if (keyHidden) {
+      expStatus.textContent = "Gabarito oculto";
     } else {
       expStatus.classList.add("hidden");
     }
 
-    const parts = [];
-    parts.push(`<span>Sua marcação: <strong>${resp || "Em branco"}</strong></span>`);
+    const ctxParts = [];
+    ctxParts.push(`<span>Sua marcação: <strong>${resp || "Em branco"}</strong></span>`);
     if (isGrading && ans) {
-      parts.push(`<span>Gabarito oficial: <strong>${ans === "X" ? "Anulada" : ans}</strong></span>`);
-    } else if (!ans) {
-      parts.push(`<span>Gabarito: <strong>Não cadastrado</strong></span>`);
+      ctxParts.push(`<span>Gabarito oficial: <strong>${ans === "X" ? "Anulada" : ans}</strong></span>`);
+    } else if (keyHidden) {
+      ctxParts.push(`<span>Gabarito oficial: <strong>Oculto</strong></span>`);
     }
-    expContext.innerHTML = parts.join("");
+    if (item?.subject) {
+      ctxParts.push(`<span>Tema: <strong>${item.subject}</strong></span>`);
+    }
+    expContext.innerHTML = ctxParts.join("");
 
-    const saved = sheet.explanations[`${q}:${opt}`] || "";
-    expTextarea.value = saved;
-    if (expSaveStatus) {
-      expSaveStatus.textContent = saved.trim() ? "Salvo automaticamente" : "Digite para salvar automaticamente";
+    if (item?.snippet) {
+      expSnippet.textContent = item.snippet;
+      expSnippetWrap?.classList.remove("hidden");
+    } else {
+      expSnippetWrap?.classList.add("hidden");
     }
+
+    if (isGrading && item?.correctOptionText && ans && ans !== "X") {
+      expCorrectText.textContent = `${ans}) ${item.correctOptionText}`;
+      expCorrectWrap?.classList.remove("hidden");
+    } else {
+      expCorrectWrap?.classList.add("hidden");
+    }
+
+    if (keyHidden) {
+      expExplanationText.textContent =
+        "O gabarito oficial fica oculto por padrão. Clique em \"Corrigir\" no painel Respostas para revelar a resposta certa e a explicação por IA.";
+    } else {
+      expExplanationText.textContent = item?.explanation
+        ? item.explanation
+        : "Explicação por IA ainda não sincronizada para esta questão. Execute a skill \"sincronizar respostas dos pdfs\" (bun run sync:explanations).";
+    }
+
+    const links = Array.isArray(item?.links) ? item.links : [];
+    expLinksList.innerHTML = "";
+    if (!keyHidden && links.length > 0) {
+      for (const lk of links) {
+        if (!lk?.url || !lk?.label) continue;
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = lk.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = `↗ ${lk.label}`;
+        li.appendChild(a);
+        expLinksList.appendChild(li);
+      }
+      expLinksWrap?.classList.remove("hidden");
+    } else {
+      expLinksWrap?.classList.add("hidden");
+    }
+  }
+
+  async function openExplanationModal(q) {
+    if (!expModal) return;
+    if (expCloseTimer) {
+      clearTimeout(expCloseTimer);
+      expCloseTimer = null;
+    }
+    expTarget = q;
+    const cachedDoc = activeDocUrl ? aiExplanationsCache.get(activeDocUrl) : null;
+    populateExplanationModal(q, cachedDoc?.[q] || null);
 
     expModal.classList.remove("hidden");
     requestAnimationFrame(() => {
       expModal.classList.add("is-open");
-      expTextarea.focus();
-      const len = expTextarea.value.length;
-      expTextarea.setSelectionRange(len, len);
     });
+
+    if (activeDocUrl && !cachedDoc) {
+      expExplanationText.textContent = "Carregando explicação por IA...";
+      const items = await ensureAiExplanationsLoaded(activeDocUrl);
+      if (expTarget === q) {
+        populateExplanationModal(q, items?.[q] || null);
+      }
+    }
   }
 
   function closeExplanationModal() {
     if (!expModal || !expTarget) return;
-    if (expInputTimer) {
-      clearTimeout(expInputTimer);
-      expInputTimer = null;
-      saveExplanationText(true);
-    }
     expModal.classList.remove("is-open");
     expTarget = null;
     if (expCloseTimer) clearTimeout(expCloseTimer);
@@ -993,23 +1036,8 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
   }
 
   btnExpClose?.addEventListener("click", closeExplanationModal);
-  btnExpDone?.addEventListener("click", closeExplanationModal);
-  btnExpClear?.addEventListener("click", () => {
-    if (!expTarget || !expTextarea) return;
-    expTextarea.value = "";
-    saveExplanationText(true);
-    expTextarea.focus();
-  });
   expModal?.addEventListener("click", (e) => {
     if (e.target === expModal) closeExplanationModal();
-  });
-  expTextarea?.addEventListener("input", () => {
-    if (expSaveStatus) expSaveStatus.textContent = "Salvando...";
-    if (expInputTimer) clearTimeout(expInputTimer);
-    expInputTimer = setTimeout(() => {
-      expInputTimer = null;
-      saveExplanationText(false);
-    }, 220);
   });
 
   listEl?.addEventListener("click", (e) => {
@@ -1017,8 +1045,7 @@ export function createAnswerSheetController({ clientId, getActiveDoc, onToggle }
     if (infoBtn) {
       e.stopPropagation();
       const q = infoBtn.dataset.q;
-      const opt = infoBtn.dataset.opt;
-      if (q && opt) openExplanationModal(q, opt);
+      if (q) openExplanationModal(q);
       return;
     }
 

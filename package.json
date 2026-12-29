@@ -12,6 +12,7 @@
     "build:bin": "bun run scripts/build.ts --target=linux --install",
     "install:bin": "bun run scripts/build.ts --target=all --install",
     "extract:keys": "bun run scripts/extract-answer-keys.ts",
+    "sync:explanations": "bun run scripts/sync-question-explanations.ts",
     "typecheck": "bun check"
   },
   "devDependencies": {
